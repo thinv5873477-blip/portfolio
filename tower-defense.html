@@ -1,0 +1,3587 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星界防線：終極紀元 (100關終極版)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #050811;
+      color: #e2e8f0;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 14 / 9;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(99, 102, 241, 0.28);
+      background: #070d1a;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: manipulation;
+    }
+
+    .game-btn {
+      transition: all 0.14s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .game-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.09);
+    }
+    .game-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+    }
+    .game-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .tower-card {
+      transition: all 0.16s ease;
+    }
+    .tower-card.selected {
+      border-color: #38bdf8 !important;
+      background: linear-gradient(145deg, rgba(14, 165, 233, 0.26), rgba(15, 23, 42, 0.96));
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.4);
+      transform: translateY(-1px);
+    }
+
+    @keyframes pulseGold {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.45); }
+      50% { box-shadow: 0 0 18px 3px rgba(250, 204, 21, 0.8); }
+    }
+    .talent-ready {
+      animation: pulseGold 1.4s infinite;
+      border-color: #facc15 !important;
+    }
+
+    @keyframes bossWarnAnim {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.82); }
+      14% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
+      84% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.06); }
+    }
+    .boss-banner-anim {
+      animation: bossWarnAnim 3.2s ease forwards;
+    }
+
+    @keyframes toastAnim {
+      0% { opacity: 0; transform: translate(-50%, -14px); }
+      12% { opacity: 1; transform: translate(-50%, 0); }
+      88% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -10px); }
+    }
+    .toast-anim {
+      animation: toastAnim 2.6s ease forwards;
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #090f1e; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start p-2 sm:p-3 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950/50 via-[#050811] to-black">
+
+  <!-- 頂部 HUD 狀態列 -->
+  <header class="w-full max-w-[1380px] mb-2.5 bg-slate-900/90 backdrop-blur-md border border-indigo-500/30 rounded-2xl p-2.5 shadow-2xl">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- 遊戲標誌與標題 -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-sky-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 text-xl">
+          🌌
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-lg font-black tracking-tight text-white">星界防線：終極紀元</h1>
+            <span class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/35">100關終極版</span>
+          </div>
+          <!-- 下一波預告徽章 -->
+          <div id="next-wave-preview" class="text-[11px] text-sky-300 flex items-center gap-1.5 mt-0.5">
+            <span>🔮 下波預告：</span>
+            <span id="preview-text" class="text-slate-300">步兵 ×20</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 核心資源數據 -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- 關卡 -->
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2.5 py-1.5 rounded-xl">
+          <span class="text-indigo-400 text-sm">🚩</span>
+          <div class="leading-tight">
+            <div class="text-[10px] text-slate-400">遠征關卡</div>
+            <div class="text-xs sm:text-sm font-extrabold text-white">
+              <span id="hud-stage">1</span>/100
+              <span id="hud-boss-badge" class="hidden ml-1 px-1.5 py-0.2 rounded bg-rose-600 text-[10px] text-white">魔王關</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 波次 -->
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2.5 py-1.5 rounded-xl">
+          <span class="text-sky-400 text-sm">⚔️</span>
+          <div class="leading-tight">
+            <div class="text-[10px] text-slate-400">當前波次</div>
+            <div id="hud-wave" class="text-xs sm:text-sm font-bold text-sky-300">0 / 5</div>
+          </div>
+        </div>
+
+        <!-- 金幣 -->
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-amber-500/40 px-2.5 py-1.5 rounded-xl">
+          <span class="text-amber-400 text-sm">🪙</span>
+          <div class="leading-tight">
+            <div class="text-[10px] text-slate-400">軍費金幣</div>
+            <div class="text-xs sm:text-sm font-extrabold text-amber-400"><span id="hud-gold">150</span> G</div>
+          </div>
+        </div>
+
+        <!-- 生命 -->
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-rose-500/40 px-2.5 py-1.5 rounded-xl">
+          <span class="text-rose-500 text-sm">❤️</span>
+          <div class="leading-tight">
+            <div class="text-[10px] text-slate-400">核心耐久</div>
+            <div class="text-xs sm:text-sm font-extrabold text-rose-400"><span id="hud-lives">10</span>/<span id="hud-max-lives">10</span></div>
+          </div>
+        </div>
+
+        <!-- 英雄等級與經驗條 -->
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-purple-500/45 px-2.5 py-1.5 rounded-xl min-w-[125px]">
+          <span id="hud-hero-icon" class="text-purple-400 text-sm">👑</span>
+          <div class="leading-tight flex-1">
+            <div class="flex justify-between text-[10px]">
+              <span id="hud-hero-name" class="text-purple-300 font-bold">英雄祭壇</span>
+              <span id="hud-hero-lv" class="text-amber-300 font-extrabold">未召喚</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-1">
+              <div id="hud-hero-xp-bar" class="h-full bg-gradient-to-r from-purple-500 via-fuchsia-400 to-amber-300 transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 剩餘敵軍 -->
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2.5 py-1.5 rounded-xl">
+          <span class="text-emerald-400 text-sm">👾</span>
+          <div class="leading-tight">
+            <div class="text-[10px] text-slate-400">場上/剩餘</div>
+            <div id="hud-remaining" class="text-xs sm:text-sm font-bold text-emerald-300">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主遊戲區 -->
+  <main class="w-full max-w-[1380px] grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+
+    <!-- 左側 8 欄：戰場 Canvas + 戰術技能列 + 流程控制列 -->
+    <section class="lg:col-span-8 flex flex-col gap-2.5">
+      <div class="canvas-wrapper">
+        <canvas id="gameCanvas" width="840" height="540"></canvas>
+
+        <!-- 史詩魔王頂部血條與技能預警 -->
+        <div id="boss-bar-container" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 w-[86%] max-w-xl bg-slate-950/92 border border-rose-500/80 rounded-xl p-2.5 shadow-2xl backdrop-blur-md pointer-events-none z-10">
+          <div class="flex justify-between items-center text-xs font-extrabold mb-1">
+            <span class="text-rose-400 flex items-center gap-1.5">
+              <span>👑</span>
+              <span id="boss-name">史詩魔王</span>
+              <span id="boss-skill-tag" class="px-1.5 py-0.5 rounded bg-rose-900/80 text-[10px] text-amber-300 border border-rose-500/50">技能蓄力中</span>
+            </span>
+            <span id="boss-hp-text" class="text-rose-100 font-mono text-[11px]">0 / 0</span>
+          </div>
+          <!-- 血條 -->
+          <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-rose-900/70 relative">
+            <div id="boss-hp-fill" class="h-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 transition-all duration-100" style="width: 100%"></div>
+            <!-- 護盾疊加條 -->
+            <div id="boss-shield-fill" class="absolute top-0 left-0 h-full bg-sky-400/75 transition-all duration-100" style="width: 0%"></div>
+          </div>
+          <!-- 技能冷卻進度條 -->
+          <div class="flex items-center justify-between mt-1 text-[10px] text-slate-300">
+            <span id="boss-shield-text" class="text-sky-300 font-semibold"></span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-amber-300">魔王技能蓄力</span>
+              <div class="w-24 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="boss-cd-fill" class="h-full bg-amber-400 transition-all duration-100" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 戲劇性魔王降臨警告橫幅 -->
+        <div id="boss-warning-banner" class="hidden pointer-events-none absolute top-1/2 left-1/2 z-20 w-[86%] max-w-md text-center bg-gradient-to-r from-rose-950/95 via-red-900/95 to-rose-950/95 border-2 border-amber-400/80 rounded-2xl p-4 shadow-2xl">
+          <div class="text-xs font-black tracking-widest text-amber-300 uppercase mb-1">⚠️ WARNING : BOSS APPROACHING ⚠️</div>
+          <div id="boss-warn-title" class="text-xl sm:text-2xl font-black text-white drop-shadow">鋼鐵壁壘巨像</div>
+          <div id="boss-warn-skill" class="text-xs sm:text-sm font-bold text-rose-200 mt-1">專屬技能：【群體護盾】</div>
+        </div>
+
+        <!-- 一般通知 Toast -->
+        <div id="toast-container" class="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-20 w-max max-w-[92%]"></div>
+
+        <!-- 結算視窗 -->
+        <div id="endgame-modal" class="hidden absolute inset-0 bg-slate-950/88 backdrop-blur-md flex items-center justify-center z-30 p-4">
+          <div class="bg-slate-900 border border-indigo-500/50 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
+            <div id="end-icon" class="text-5xl mb-2">💥</div>
+            <h2 id="end-title" class="text-2xl font-black text-rose-400 mb-1.5">防線失守！</h2>
+            <p id="end-desc" class="text-xs sm:text-sm text-slate-300 mb-4">星界核心已被摧毀，調整真視塔、天賦與英雄配置再戰！</p>
+            <div class="bg-slate-800/80 rounded-xl p-3 mb-5 grid grid-cols-2 gap-2 text-xs sm:text-sm">
+              <div class="text-slate-400 text-left">最高抵達關卡</div>
+              <div id="end-stage" class="font-bold text-white text-right">第 1 關</div>
+              <div class="text-slate-400 text-left">累計擊殺敵軍</div>
+              <div id="end-kills" class="font-bold text-amber-400 text-right">0</div>
+              <div class="text-slate-400 text-left">英雄最終等級</div>
+              <div id="end-hero-lv" class="font-bold text-purple-300 text-right">Lv.1</div>
+            </div>
+            <button id="btn-modal-restart" class="game-btn w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-bold text-sm sm:text-base">
+              🔄 重新開始遠征
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 指揮官主動戰術技能列（熱鍵 1 / 2 / 3） -->
+      <div class="bg-slate-900/90 border border-indigo-500/35 rounded-2xl p-2.5 grid grid-cols-3 gap-2 shadow-lg">
+        <button id="skill-orbital" class="game-btn relative overflow-hidden p-2 rounded-xl bg-gradient-to-r from-rose-900/80 to-orange-900/80 border border-rose-500/50 text-left flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs sm:text-sm font-black text-rose-200 flex items-center gap-1">☄️ 軌道轟炸 <span class="text-[10px] px-1 rounded bg-black/40 text-amber-300">1</span></div>
+            <div class="text-[10px] text-rose-200/80">鎖定最強敵群巨額範圍傷</div>
+          </div>
+          <span id="cd-orbital" class="text-xs font-extrabold text-amber-300">就緒</span>
+        </button>
+
+        <button id="skill-freeze" class="game-btn relative overflow-hidden p-2 rounded-xl bg-gradient-to-r from-cyan-900/80 to-sky-900/80 border border-cyan-500/50 text-left flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs sm:text-sm font-black text-cyan-200 flex items-center gap-1">❄️ 絕對零度 <span class="text-[10px] px-1 rounded bg-black/40 text-amber-300">2</span></div>
+            <div class="text-[10px] text-cyan-200/80">凍結全場敵軍 3 秒</div>
+          </div>
+          <span id="cd-freeze" class="text-xs font-extrabold text-cyan-300">就緒</span>
+        </button>
+
+        <button id="skill-overclock" class="game-btn relative overflow-hidden p-2 rounded-xl bg-gradient-to-r from-amber-900/80 to-yellow-900/80 border border-amber-500/50 text-left flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs sm:text-sm font-black text-amber-200 flex items-center gap-1">⚡ 戰術超頻 <span class="text-[10px] px-1 rounded bg-black/40 text-amber-300">3</span></div>
+            <div class="text-[10px] text-amber-200/80">全場防禦塔攻速 +60% (6秒)</div>
+          </div>
+          <span id="cd-overclock" class="text-xs font-extrabold text-amber-300">就緒</span>
+        </button>
+      </div>
+
+      <!-- 戰場流程控制列 -->
+      <div class="bg-slate-900/90 border border-slate-700/60 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button id="btn-start-wave" class="game-btn px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5">
+            <span>▶</span> <span id="btn-start-wave-text">開始第 1-1 波</span>
+          </button>
+          <button id="btn-auto-wave" class="game-btn px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 font-semibold text-xs">
+            🔁 自動連戰: 關
+          </button>
+          <button id="btn-pause" class="game-btn px-2.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-xs">
+            <span id="pause-icon">⏸</span> <span id="pause-text">暫停</span>
+          </button>
+          <button id="btn-speed" class="game-btn px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs">
+            ⚡ 1x
+          </button>
+          <button id="btn-sound" class="game-btn px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 text-xs">
+            🔊
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btn-skip-stage" class="game-btn px-2.5 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white font-bold text-xs" title="直接跳至下一關並給予過關獎金與英雄經驗，方便測試高關卡與魔王關">
+            ⏩ 跳關測試 (+100G/XP)
+          </button>
+          <button id="btn-restart" class="game-btn px-2.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-semibold text-xs">
+            🔄 重置
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側 4 欄：分頁控制面板（建造塔 / 英雄祭壇 / 科技樹 / 圖鑑）+ 檢視器 -->
+    <aside class="lg:col-span-4 flex flex-col gap-2.5">
+
+      <!-- 主控分頁區 -->
+      <div class="bg-slate-900/90 border border-slate-700/60 rounded-2xl p-3 shadow-xl">
+        <div class="grid grid-cols-4 gap-1 bg-slate-950/90 p-1 rounded-xl mb-2.5 border border-slate-800">
+          <button id="tab-towers" class="py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 text-white shadow">🏗️ 建造塔</button>
+          <button id="tab-heroes" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white">👑 英雄</button>
+          <button id="tab-tech" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white">🧪 科技樹</button>
+          <button id="tab-codex" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white">📖 圖鑑</button>
+        </div>
+
+        <!-- 分頁 1：8 座防禦塔清單 -->
+        <div id="panel-towers" class="grid grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto custom-scroll pr-0.5">
+          <button data-tower="archer" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-emerald-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-emerald-300">🏹 弓箭塔</span>
+              <span class="text-[11px] font-bold text-amber-300">50G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">攻12/1.2s・高爆擊連射</div>
+          </button>
+
+          <button data-tower="cannon" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-orange-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-orange-300">💣 砲塔</span>
+              <span class="text-[11px] font-bold text-amber-300">45G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">攻35/3.6s・範圍濺射燃燒</div>
+          </button>
+
+          <button data-tower="frost" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-cyan-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-cyan-300">❄️ 霜凍塔</span>
+              <span class="text-[11px] font-bold text-amber-300">35G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">攻25/1.5s・緩速冰霜新星</div>
+          </button>
+
+          <button data-tower="truesight" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-yellow-500/45 hover:border-yellow-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-yellow-300">👁️ 啟明真視塔</span>
+              <span class="text-[11px] font-bold text-amber-300">90G</span>
+            </div>
+            <div class="text-[10px] text-yellow-200/80 mt-0.5 leading-tight">反隱形偵測・標記易傷</div>
+          </button>
+
+          <button data-tower="venom" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-lime-500/40 hover:border-lime-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-lime-300">☠️ 蝕骨毒塔</span>
+              <span class="text-[11px] font-bold text-amber-300">110G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">疊層%血劇毒・降治療50%</div>
+          </button>
+
+          <button data-tower="tesla" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-sky-500/45 hover:border-sky-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-sky-300">⚡ 特斯拉電塔</span>
+              <span class="text-[11px] font-bold text-amber-300">130G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">連鎖閃電・對護盾2倍傷</div>
+          </button>
+
+          <button data-tower="starlight" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-indigo-500/50 hover:border-indigo-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-indigo-300">🌠 星空塔</span>
+              <span class="text-[11px] font-bold text-amber-300">175G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">極遠真傷60・折射/隕石</div>
+          </button>
+
+          <button data-tower="vault" class="tower-card text-left p-2 rounded-xl bg-slate-800/85 border border-fuchsia-500/50 hover:border-fuchsia-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-fuchsia-300">💎 虛空聚能塔</span>
+              <span class="text-[11px] font-bold text-amber-300">200G</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5 leading-tight">每波產金・周圍塔攻速增幅</div>
+          </button>
+
+          <button id="btn-cancel-build" class="hidden col-span-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-600">
+            ✖ 取消建造模式
+          </button>
+        </div>
+
+        <!-- 分頁 2：英雄祭壇（Lv.30，每6級終極大招） -->
+        <div id="panel-heroes" class="hidden flex-col gap-2 max-h-[300px] overflow-y-auto custom-scroll">
+          <div class="text-[11px] text-purple-200 bg-purple-950/50 border border-purple-500/30 rounded-xl p-2 leading-snug">
+            全場限 <b>1 座英雄</b>（免費召喚與隨時切換，保留等級）。最高 <b>Lv.30</b>，每 <b>6 級 (6/12/18/24/30)</b> 解鎖終極技能！
+          </div>
+
+          <button data-hero="commander" class="tower-card text-left p-2.5 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-amber-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-amber-300">🎖️ 聖光統帥（輔助光環・反隱）</span>
+              <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 text-[10px] font-bold">免費</span>
+            </div>
+            <div class="text-[10px] text-slate-300 mt-1 leading-snug">
+              光環提升塔攻/速/爆。大招：聖光號角、真理之眼(全圖反隱)、不屈壁壘(回血)、神聖審判、星界統御者！
+            </div>
+          </button>
+
+          <button data-hero="archmage" class="tower-card text-left p-2.5 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-fuchsia-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-fuchsia-300">🔮 奧術大魔導（自動毀滅法師）</span>
+              <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 text-[10px] font-bold">免費</span>
+            </div>
+            <div class="text-[10px] text-slate-300 mt-1 leading-snug">
+              自動飛彈與閃電。大招：炎爆流星、奧術新星、虛空黑洞(牽引)、元素風暴、末日星辰墜落！
+            </div>
+          </button>
+
+          <button data-hero="alchemist" class="tower-card text-left p-2.5 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-teal-400">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-teal-300">⏳ 時空煉金術士（經濟・控場）</span>
+              <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 text-[10px] font-bold">免費</span>
+            </div>
+            <div class="text-[10px] text-slate-300 mt-1 leading-snug">
+              點金光環與酸霧破甲。大招：時空倒流、點石成金、時間靜止(全圖定身)、鍊金狂潮、永恆時空裂隙！
+            </div>
+          </button>
+        </div>
+
+        <!-- 分頁 3：指揮部科技樹（後期金幣回收強化） -->
+        <div id="panel-tech" class="hidden flex-col gap-1.5 max-h-[300px] overflow-y-auto custom-scroll">
+          <div class="text-[11px] text-sky-200 bg-sky-950/40 border border-sky-500/30 rounded-xl p-2">
+            消耗軍費永久強化全軍屬性，適合中後期將多餘金幣轉化為頂尖戰力！
+          </div>
+          <div id="tech-list" class="flex flex-col gap-1.5"></div>
+        </div>
+
+        <!-- 分頁 4：魔王與特殊敵軍圖鑑 -->
+        <div id="panel-codex" class="hidden flex-col gap-2 max-h-[300px] overflow-y-auto custom-scroll text-[11px] text-slate-300 pr-1">
+          <div class="font-bold text-amber-300 border-b border-slate-800 pb-1">👁️ 隱形敵軍警示</div>
+          <p class="leading-snug text-slate-300">
+            第 4 關起將出現 <b class="text-purple-300">暗影潛行者</b> 與後期 <b class="text-fuchsia-300">虛空刺客</b>，呈現紫色半透明。普通塔<b>無法鎖定</b>，必須建造 <b class="text-yellow-300">啟明真視塔</b> 或使用聖光統帥 Lv.12 <b class="text-amber-300">真理之眼</b> 破除隱形！
+          </p>
+          <div class="font-bold text-rose-400 border-b border-slate-800 pb-1 mt-1">👑 10 大史詩魔王技能表（每10關）</div>
+          <ul class="space-y-1 text-[10px] leading-snug">
+            <li><b class="text-sky-300">10關 鋼鐵壁壘巨像</b>：【群體護盾】為周圍敵軍套上吸收護盾（推薦電塔破盾）</li>
+            <li><b class="text-yellow-300">20關 疾風幻影領主</b>：【空間瞬移】每隔數秒沿路徑向前閃現</li>
+            <li><b class="text-orange-300">30關 狂怒戰鼓統領</b>：【群體增益】周圍敵軍 +40% 移速與減傷</li>
+            <li><b class="text-cyan-300">40關 冰霜抗性泰坦</b>：【群體抵抗減速】周圍敵軍免疫緩速與凍結</li>
+            <li><b class="text-purple-300">50關 暗影虛空刺客王</b>：【群體隱形】自身與小怪集體隱形 5 秒</li>
+            <li><b class="text-emerald-300">60關 生命古樹聖王</b>：【群體治癒】全場敵軍急速回血（推薦毒塔降療）</li>
+            <li><b class="text-lime-300">70關 分裂母巢領主</b>：【召喚護衛】召喚疾行斥候與暗影潛行者</li>
+            <li><b class="text-indigo-300">80關 雷霆電磁主宰</b>：【電磁干擾】癱瘓最近的 2 座防禦塔 3 秒</li>
+            <li><b class="text-pink-300">90關 雙生星界霸主</b>：複合施放護盾＋瞬移＋抗減速</li>
+            <li><b class="text-amber-300">100關 終焉滅世星神</b>：循環施放護盾、瞬移、隱形、召喚與狂怒增益！</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 戰術檢視器（防禦塔升級/目標優先/天賦樹 OR 英雄 Lv.30 大招與特訓） -->
+      <div id="inspector-panel" class="bg-slate-900/90 border border-slate-700/60 rounded-2xl p-3 shadow-xl min-h-[255px] flex flex-col justify-between">
+        <div id="inspector-empty" class="my-auto text-center py-6">
+          <div class="text-3xl mb-1.5 opacity-75">🎯</div>
+          <div class="text-sm font-bold text-slate-200">點選場上的防禦塔或英雄</div>
+          <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
+            防禦塔可升級至 <b>Lv.8</b> 並於 <b>Lv.4 / Lv.8</b> 覺醒雙天賦。<br>
+            英雄可升級至 <b>Lv.30</b>，每 6 級解鎖終極技能！
+          </p>
+        </div>
+
+        <div id="inspector-content" class="hidden flex-col gap-2">
+          <!-- 標題列 -->
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div class="flex items-center gap-2">
+              <span id="insp-icon" class="w-9 h-9 rounded-xl bg-slate-800 flex items-center justify-center text-xl">🏹</span>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <h3 id="insp-name" class="font-extrabold text-sm text-white">弓箭塔</h3>
+                  <span id="insp-level" class="px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[11px] font-bold border border-sky-500/30">Lv.1</span>
+                </div>
+                <div id="insp-sub" class="text-[10px] text-slate-400">累計擊殺：0</div>
+              </div>
+            </div>
+            <button id="btn-close-inspector" class="text-slate-400 hover:text-white text-sm px-2 py-1 rounded-lg hover:bg-slate-800">✕</button>
+          </div>
+
+          <!-- 目標優先級選擇器（僅一般攻擊塔顯示） -->
+          <div id="target-priority-row" class="hidden items-center justify-between gap-1 bg-slate-950/70 rounded-lg p-1 border border-slate-800">
+            <span class="text-[10px] text-slate-400 pl-1">鎖定優先：</span>
+            <div class="flex gap-1">
+              <button data-prio="first" class="prio-btn px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-600 text-white">最前</button>
+              <button data-prio="strong" class="prio-btn px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">血最多</button>
+              <button data-prio="weak" class="prio-btn px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">血最少</button>
+              <button data-prio="stealth" class="prio-btn px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">隱形優先</button>
+            </div>
+          </div>
+
+          <!-- 數值網格 -->
+          <div class="grid grid-cols-2 gap-1.5 text-xs">
+            <div class="bg-slate-800/75 rounded-lg p-1.5 border border-slate-700/50">
+              <div id="insp-stat1-label" class="text-[10px] text-slate-400">攻擊力</div>
+              <div id="insp-stat1-val" class="font-bold text-white text-xs mt-0.5">12</div>
+            </div>
+            <div class="bg-slate-800/75 rounded-lg p-1.5 border border-slate-700/50">
+              <div id="insp-stat2-label" class="text-[10px] text-slate-400">攻擊間隔</div>
+              <div id="insp-stat2-val" class="font-bold text-white text-xs mt-0.5">1.2s</div>
+            </div>
+            <div class="bg-slate-800/75 rounded-lg p-1.5 border border-slate-700/50">
+              <div id="insp-stat3-label" class="text-[10px] text-slate-400">攻擊射程</div>
+              <div id="insp-stat3-val" class="font-bold text-white text-xs mt-0.5">155</div>
+            </div>
+            <div class="bg-slate-800/75 rounded-lg p-1.5 border border-slate-700/50">
+              <div id="insp-stat4-label" class="text-[10px] text-slate-400">核心特性</div>
+              <div id="insp-stat4-val" class="font-bold text-amber-300 text-xs mt-0.5">爆擊</div>
+            </div>
+          </div>
+
+          <!-- 防禦塔天賦二選一區塊 -->
+          <div id="talent-section" class="hidden flex-col gap-1.5 bg-slate-950/80 border border-amber-500/45 rounded-xl p-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span id="talent-tier-title" class="font-extrabold text-amber-300">🌟 Lv.4 天賦抉擇</span>
+              <span class="text-[10px] text-slate-400">永久生效</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btn-talent-A" class="text-left p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">
+                <div id="talent-A-name" class="font-bold text-[11px] text-sky-300">天賦 A</div>
+                <div id="talent-A-desc" class="text-[10px] text-slate-300 mt-0.5 leading-tight">說明</div>
+              </button>
+              <button id="btn-talent-B" class="text-left p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">
+                <div id="talent-B-name" class="font-bold text-[11px] text-amber-300">天賦 B</div>
+                <div id="talent-B-desc" class="text-[10px] text-slate-300 mt-0.5 leading-tight">說明</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- 技能/天賦/英雄大招總覽 -->
+          <div id="insp-skill-box" class="bg-slate-800/55 border border-slate-700/60 rounded-xl p-2 text-[10px] text-slate-300 leading-relaxed max-h-[115px] overflow-y-auto custom-scroll">
+            說明
+          </div>
+
+          <!-- 一般防禦塔操作按鈕 -->
+          <div id="tower-actions" class="grid grid-cols-3 gap-1.5 pt-0.5">
+            <button id="btn-upgrade" class="col-span-2 game-btn py-2 px-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-xs flex flex-col items-center justify-center leading-tight">
+              <span id="btn-upgrade-title">⬆️ 升級</span>
+              <span id="btn-upgrade-cost" class="text-[10px] text-sky-100 mt-0.5">50 G</span>
+            </button>
+            <button id="btn-sell" class="col-span-1 game-btn py-2 px-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 border border-rose-500/40 text-rose-300 font-bold text-xs flex flex-col items-center justify-center leading-tight">
+              <span>💰 出售</span>
+              <span id="btn-sell-val" class="text-[10px] text-amber-300 mt-0.5">+35 G</span>
+            </button>
+          </div>
+
+          <!-- 英雄專屬操作：金幣特訓灌注 + 隨時切換職業 -->
+          <div id="hero-actions" class="hidden flex-col gap-1.5 pt-0.5">
+            <button id="btn-hero-train" class="game-btn w-full py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white font-bold text-xs flex items-center justify-between">
+              <span>⚡ 特訓灌注 (獲得經驗值)</span>
+              <span id="btn-hero-train-cost" class="text-amber-300">120 G</span>
+            </button>
+            <div class="grid grid-cols-3 gap-1">
+              <button data-switch-hero="commander" class="game-btn py-1.5 rounded-lg bg-amber-600/85 text-white font-bold text-[10px]">🎖️ 聖光統帥</button>
+              <button data-switch-hero="archmage" class="game-btn py-1.5 rounded-lg bg-fuchsia-600/85 text-white font-bold text-[10px]">🔮 大魔導</button>
+              <button data-switch-hero="alchemist" class="game-btn py-1.5 rounded-lg bg-teal-600/85 text-white font-bold text-[10px]">⏳ 煉金師</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ==========================================
+      // 1. 地圖與路徑設定 (14 x 9, 每格 60px)
+      // ==========================================
+      const COLS = 14;
+      const ROWS = 9;
+      const TILE = 60;
+      const CANVAS_W = COLS * TILE; // 840
+      const CANVAS_H = ROWS * TILE; // 540
+      const MAX_STAGE = 100;
+
+      const WAYPOINTS_GRID = [
+        { c: -0.5, r: 1 },
+        { c: 2, r: 1 },
+        { c: 2, r: 6 },
+        { c: 5, r: 6 },
+        { c: 5, r: 2 },
+        { c: 8, r: 2 },
+        { c: 8, r: 7 },
+        { c: 11, r: 7 },
+        { c: 11, r: 3 },
+        { c: 14.5, r: 3 }
+      ];
+
+      const WAYPOINTS = WAYPOINTS_GRID.map(p => ({
+        x: p.c * TILE + TILE / 2,
+        y: p.r * TILE + TILE / 2
+      }));
+
+      const pathGrid = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+      for (let i = 0; i < WAYPOINTS_GRID.length - 1; i++) {
+        const a = WAYPOINTS_GRID[i];
+        const b = WAYPOINTS_GRID[i + 1];
+        const c1 = Math.max(0, Math.min(COLS - 1, Math.round(Math.min(a.c, b.c))));
+        const c2 = Math.max(0, Math.min(COLS - 1, Math.round(Math.max(a.c, b.c))));
+        const r1 = Math.max(0, Math.min(ROWS - 1, Math.round(Math.min(a.r, b.r))));
+        const r2 = Math.max(0, Math.min(ROWS - 1, Math.round(Math.max(a.r, b.r))));
+        for (let r = r1; r <= r2; r++) {
+          for (let c = c1; c <= c2; c++) {
+            pathGrid[r][c] = true;
+          }
+        }
+      }
+
+      // ==========================================
+      // 2. 10 大史詩魔王資料庫 (Stages 10, 20... 100)
+      // ==========================================
+      const BOSS_DEFS = {
+        10:  { name: '鋼鐵壁壘巨像', skillName: '群體護盾', skills: ['shield'], cd: 8.5, color: '#3b82f6' },
+        20:  { name: '疾風幻影領主', skillName: '空間瞬移', skills: ['blink'], cd: 6.5, color: '#eab308' },
+        30:  { name: '狂怒戰鼓統領', skillName: '群體增益', skills: ['buff'], cd: 8.0, color: '#f97316' },
+        40:  { name: '冰霜抗性泰坦', skillName: '群體抵抗減速', skills: ['unstoppable'], cd: 8.0, color: '#06b6d4' },
+        50:  { name: '暗影虛空刺客王', skillName: '群體隱形', skills: ['stealth'], cd: 9.0, color: '#a855f7' },
+        60:  { name: '生命古樹聖王', skillName: '群體治癒', skills: ['heal'], cd: 7.5, color: '#10b981' },
+        70:  { name: '分裂母巢領主', skillName: '召喚護衛', skills: ['summon'], cd: 8.5, color: '#84cc16' },
+        80:  { name: '雷霆電磁主宰', skillName: '電磁干擾', skills: ['emp'], cd: 8.0, color: '#6366f1' },
+        90:  { name: '雙生星界霸主', skillName: '護盾＋瞬移＋抗減速', skills: ['shield', 'blink', 'unstoppable'], cd: 6.0, color: '#ec4899' },
+        100: { name: '終焉滅世星神', skillName: '五重滅世循環', skills: ['shield', 'blink', 'stealth', 'summon', 'buff'], cd: 5.2, color: '#f43f5e' }
+      };
+
+      // ==========================================
+      // 3. 8 座防禦塔與 Lv.4 / Lv.8 雙分支天賦樹
+      // ==========================================
+      const TOWER_DEFS = {
+        archer: {
+          key: 'archer', name: '弓箭塔', icon: '🏹', color: '#10b981', accent: '#34d399',
+          cost: 50, baseDamage: 12, damagePerLevel: 6, cooldown: 1.2,
+          ranges: [155, 162, 170, 178, 186, 194, 202, 212],
+          upgradeCosts: [50, 75, 100, 125, 150, 175, 200],
+          critChances: [0.20, 0.35, 0.50, 0.65, 0.75, 0.85, 0.95, 1.00],
+          projectileSpeed: 600,
+          talents: {
+            4: {
+              A: { id: 'multishot', name: '連珠箭雨', desc: '45% 機率額外射出 2 支追蹤箭矢 (75% 傷)' },
+              B: { id: 'pierce', name: '穿甲重矢', desc: '爆擊傷害提升至 320% 且無視物理護甲' }
+            },
+            8: {
+              A: { id: 'execute', name: '處決標記', desc: '對血量低於 40% 的目標造成雙倍傷害，命中疊加易傷' },
+              B: { id: 'arrowrain', name: '疾風箭雨', desc: '攻速翻倍 (間隔減半)，每次射擊附帶小型擊退' }
+            }
+          }
+        },
+        cannon: {
+          key: 'cannon', name: '砲塔', icon: '💣', color: '#f97316', accent: '#fb923c',
+          cost: 45, baseDamage: 35, damagePerLevel: 8, cooldown: 3.6,
+          ranges: [135, 146, 157, 168, 179, 190, 202, 215],
+          splashRadii: [52, 58, 64, 70, 76, 82, 88, 96],
+          upgradeCosts: [55, 80, 105, 130, 155, 180, 210],
+          projectileSpeed: 340,
+          talents: {
+            4: {
+              A: { id: 'napalm', name: '高爆燃燒彈', desc: '燃燒地面 4 秒 (15/s)，敵人經過即刷新 4 秒灼燒' },
+              B: { id: 'cluster', name: '震盪集束彈', desc: '爆炸分裂 3 顆子母彈造成二次轟炸' }
+            },
+            8: {
+              A: { id: 'thermobaric', name: '溫壓焦土', desc: '燃燒擴大 60%、灼燒升至 45/s 並附帶 20% 易傷' },
+              B: { id: 'stunshell', name: '震撼砲彈', desc: '攻擊間隔縮短至 2.2s，爆炸暈眩敵人 1.0 秒' }
+            }
+          }
+        },
+        frost: {
+          key: 'frost', name: '霜凍塔', icon: '❄️', color: '#06b6d4', accent: '#22d3ee',
+          cost: 35, baseDamage: 25, damagePerLevel: 4, cooldown: 1.5,
+          ranges: [140, 147, 154, 162, 170, 178, 186, 198],
+          slowAmounts: [0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65],
+          upgradeCosts: [45, 70, 95, 120, 145, 170, 200],
+          projectileSpeed: 460,
+          talents: {
+            4: {
+              A: { id: 'shatter', name: '極寒碎冰', desc: '被緩速或凍結的敵人受到所有傷害 +25% (含冰霜新星)' },
+              B: { id: 'abszero', name: '絕對零度', desc: '冰霜新星冷卻縮短至 8 秒，凍結 3 秒並附帶 90 寒冰傷' }
+            },
+            8: {
+              A: { id: 'permafrost', name: '永凍領域', desc: '周圍常駐暴風雪，每秒造成 35 傷並強制減速 65%' },
+              B: { id: 'iceshards', name: '冰錐齊射', desc: '每次攻擊同時發射 3 枚冰錐，穿透並延長凍結' }
+            }
+          }
+        },
+        truesight: {
+          key: 'truesight', name: '啟明真視塔', icon: '👁️', color: '#eab308', accent: '#fde047',
+          cost: 90, baseDamage: 18, damagePerLevel: 8, cooldown: 1.3,
+          ranges: [220, 235, 250, 265, 280, 295, 310, 330],
+          vulnBonuses: [0.20, 0.24, 0.28, 0.32, 0.36, 0.40, 0.45, 0.50],
+          upgradeCosts: [80, 100, 125, 150, 180, 210, 250],
+          projectileSpeed: 9999,
+          talents: {
+            4: {
+              A: { id: 'solarflare', name: '烈日耀斑', desc: '灼熱光束命中時產生範圍爆閃，對周圍敵人造成 70% 傷' },
+              B: { id: 'permreveal', name: '永恆破甲', desc: '被偵測的敵人永久現形並削弱 30% 物理護甲' }
+            },
+            8: {
+              A: { id: 'blindflash', name: '致盲閃光', desc: '每 6 秒釋放致盲強光，使範圍內敵軍暈眩 1.5 秒' },
+              B: { id: 'orbitalbeacon', name: '軌道信標', desc: '真視範圍擴大 25%，易傷標記額外再 +25% 傷害' }
+            }
+          }
+        },
+        venom: {
+          key: 'venom', name: '蝕骨毒塔', icon: '☠️', color: '#84cc16', accent: '#a3e635',
+          cost: 110, baseDamage: 16, damagePerLevel: 6, cooldown: 1.4,
+          ranges: [145, 152, 160, 168, 176, 184, 192, 205],
+          poisonPcts: [0.012, 0.015, 0.018, 0.022, 0.026, 0.030, 0.035, 0.042], // % Max HP / sec
+          upgradeCosts: [90, 115, 140, 165, 195, 225, 260],
+          projectileSpeed: 420,
+          talents: {
+            4: {
+              A: { id: 'plague', name: '瘟疫擴散', desc: '中毒敵人死亡時爆開毒霧，將毒素傳染給周圍敵軍' },
+              B: { id: 'acidmelt', name: '強酸融甲', desc: '每層毒素額外降低目標 8% 護甲 (最高降 40%)' }
+            },
+            8: {
+              A: { id: 'neurotoxin', name: '神經劇毒', desc: '中毒目標額外減速 35% 且治療效果再降 30%' },
+              B: { id: 'bionuke', name: '生化核彈', desc: '每第 4 發投擲生化彈，立即引爆目標剩餘毒素造成 2.5 倍傷' }
+            }
+          }
+        },
+        tesla: {
+          key: 'tesla', name: '特斯拉電塔', icon: '⚡', color: '#0284c7', accent: '#38bdf8',
+          cost: 130, baseDamage: 32, damagePerLevel: 12, cooldown: 1.5,
+          ranges: [160, 168, 176, 185, 194, 204, 214, 226],
+          chains: [3, 4, 4, 5, 6, 6, 7, 8],
+          upgradeCosts: [110, 135, 160, 190, 220, 255, 290],
+          projectileSpeed: 9999,
+          talents: {
+            4: {
+              A: { id: 'highvolt', name: '高壓電擊', desc: '連鎖閃電有 35% 機率麻痺目標 0.7 秒' },
+              B: { id: 'infarc', name: '無盡電弧', desc: '彈跳次數 +4 且不再衰減連鎖傷害' }
+            },
+            8: {
+              A: { id: 'shieldbreak', name: '破盾超載', desc: '對護盾造成 4 倍傷害，破盾時引爆 200 範圍電傷' },
+              B: { id: 'stormfield', name: '雷暴力場', desc: '每 5 秒對射程內所有敵人落下天雷造成 180% 攻擊傷' }
+            }
+          }
+        },
+        starlight: {
+          key: 'starlight', name: '星空塔', icon: '🌠', color: '#6366f1', accent: '#818cf8',
+          cost: 175, baseDamage: 60, damagePerLevel: 15, cooldown: 1.5,
+          ranges: [290, 305, 320, 335, 350, 365, 380, 405],
+          upgradeCosts: [150, 150, 150, 150, 150, 150, 150],
+          projectileSpeed: 9999,
+          talents: {
+            4: {
+              A: { id: 'refract', name: '星辰折射', desc: '雷射命中後折射彈跳至附近 3 名敵人 (70% 真傷)' },
+              B: { id: 'focus', name: '聚能超新星', desc: '連續鎖定同一目標每次遞增 35% 真傷 (魔王殺手)' }
+            },
+            8: {
+              A: { id: 'meteor', name: '銀河隕石雨', desc: '每第 5 次攻擊召喚隕石造成 450 點真實範圍傷' },
+              B: { id: 'gemini', name: '雙子星輝', desc: '同時發射 2 道星光雷射，且攻擊間隔縮短至 1.0 秒' }
+            }
+          }
+        },
+        vault: {
+          key: 'vault', name: '虛空聚能塔', icon: '💎', color: '#c026d3', accent: '#e879f9',
+          cost: 200, baseDamage: 0, damagePerLevel: 0, cooldown: 99,
+          ranges: [135, 145, 155, 165, 175, 185, 195, 210],
+          waveGold: [25, 40, 60, 85, 115, 150, 190, 240],
+          auraSpd: [0.12, 0.16, 0.20, 0.24, 0.28, 0.32, 0.36, 0.42],
+          auraDmg: [0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.35, 0.40],
+          upgradeCosts: [160, 200, 250, 300, 360, 420, 500],
+          talents: {
+            4: {
+              A: { id: 'interest', name: '複利金庫', desc: '每波結束額外獲得當前存款 5% 利息 (上限 +300G)' },
+              B: { id: 'overclock', name: '極速超頻', desc: '周圍防禦塔攻速與攻擊增幅額外再 +20%' }
+            },
+            8: {
+              A: { id: 'rangeamp', name: '星域增幅', desc: '光環內所有防禦塔射程 +25%' },
+              B: { id: 'critconduit', name: '暴擊導管', desc: '光環內所有防禦塔獲得 +20% 爆擊率 (含法術塔)' }
+            }
+          }
+        }
+      };
+
+      // ==========================================
+      // 4. 英雄祭壇資料庫 (Lv.1 ~ Lv.30，每6級大招)
+      // ==========================================
+      const HERO_DEFS = {
+        commander: {
+          key: 'commander', name: '聖光統帥', icon: '🎖️', color: '#f59e0b', accent: '#fcd34d', role: '輔助光環・反隱',
+          ultimates: [
+            { lv: 6,  name: '聖光號角', desc: '每16秒全場防禦塔攻速 +35% 持續 6 秒' },
+            { lv: 12, name: '真理之眼', desc: '每18秒全圖破除隱形 8 秒並標記 +25% 易傷' },
+            { lv: 18, name: '不屈壁壘', desc: '每28秒恢復 1 點核心耐久 (上限15) 並賦予全場 +30% 爆傷' },
+            { lv: 24, name: '神聖審判光環', desc: '每14秒對血量最高的 5 名敵軍降下天罰真實傷害' },
+            { lv: 30, name: '星界統御者', desc: '永久賦予全圖防禦塔 +25% 攻/速，每15秒釋放金色衝擊波' }
+          ]
+        },
+        archmage: {
+          key: 'archmage', name: '奧術大魔導', icon: '🔮', color: '#d946ef', accent: '#f0abfc', role: '自動毀滅法師',
+          ultimates: [
+            { lv: 6,  name: '炎爆流星', desc: '每8秒召喚巨大隕石造成重度範圍與灼燒傷' },
+            { lv: 12, name: '奧術新星', desc: '每11秒擴散超大範圍奧術衝擊環重創敵軍' },
+            { lv: 18, name: '虛空黑洞', desc: '每15秒生成黑洞牽引周圍敵軍後退並持續碾壓 3 秒' },
+            { lv: 24, name: '元素風暴', desc: '每18秒於全路徑隨機落下雷、火、冰三重風暴 4 秒' },
+            { lv: 30, name: '末日星辰墜落', desc: '每20秒引發全圖星墜，造成 15% 最大生命＋巨額真傷' }
+          ]
+        },
+        alchemist: {
+          key: 'alchemist', name: '時空煉金術士', icon: '⏳', color: '#14b8a6', accent: '#5eead4', role: '點金・時空控場',
+          ultimates: [
+            { lv: 6,  name: '時空倒流', desc: '每11秒將最多 5 名敵人沿路徑傳送回起點方向' },
+            { lv: 12, name: '點石成金', desc: '每14秒將 3 名敵人石化為金像 2.5 秒並掉落 3 倍金幣' },
+            { lv: 18, name: '時間靜止', desc: '每20秒凍結全場所有敵人 3 秒' },
+            { lv: 24, name: '鍊金狂潮', desc: '每22秒立刻獲得大量軍費，且 10 秒內擊殺金幣翻倍' },
+            { lv: 30, name: '永恆時空裂隙', desc: '永久開啟時空裂隙，持續減速、破甲並週期性回溯敵軍與魔王' }
+          ]
+        }
+      };
+
+      // ==========================================
+      // 5. 指揮部科技樹定義 (後期金幣回收)
+      // ==========================================
+      const TECH_DEFS = [
+        { key: 'atk',   name: '⚔️ 全軍火力強化', desc: '所有防禦塔攻擊力 +8%', baseCost: 120, costStep: 90, maxLv: 15 },
+        { key: 'spd',   name: '⚡ 全軍超頻模組', desc: '所有防禦塔攻速 +6%', baseCost: 140, costStep: 100, maxLv: 15 },
+        { key: 'gold',  name: '🪙 戰利品精煉',   desc: '擊殺敵軍金幣收益 +10%', baseCost: 150, costStep: 110, maxLv: 10 },
+        { key: 'xp',    name: '📚 英雄悟性增幅', desc: '英雄獲得經驗值 +20%', baseCost: 130, costStep: 95, maxLv: 10 },
+        { key: 'repair',name: '❤️ 核心緊急修復', desc: '恢復 1 點核心耐久 (上限15)', baseCost: 200, costStep: 100, maxLv: 99 }
+      ];
+
+      // ==========================================
+      // 6. Web Audio 合成音效系統
+      // ==========================================
+      class SoundEngine {
+        constructor() { this.enabled = true; this.ctx = null; }
+        init() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        }
+        tone(f1, f2, dur, type = 'sine', vol = 0.05) {
+          if (!this.enabled) return;
+          try {
+            this.init();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f1, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(25, f2), now + dur);
+            g.gain.setValueAtTime(vol, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur);
+          } catch (e) {}
+        }
+        shoot()      { this.tone(720, 290, 0.06, 'triangle', 0.035); }
+        cannon()     { this.tone(150, 42, 0.20, 'sawtooth', 0.075); }
+        frost()      { this.tone(950, 1450, 0.08, 'sine', 0.035); }
+        laser()      { this.tone(1200, 420, 0.14, 'sine', 0.05); }
+        lightning()  { this.tone(920, 180, 0.15, 'sawtooth', 0.06); }
+        nova()       { this.tone(540, 110, 0.36, 'triangle', 0.08); }
+        bossSkill()  { this.tone(240, 90, 0.42, 'sawtooth', 0.09); }
+        build()      { this.tone(360, 700, 0.10, 'sine', 0.06); }
+        upgrade()    { this.tone(480, 740, 0.09, 'triangle', 0.06); setTimeout(() => this.tone(740, 980, 0.12, 'triangle', 0.06), 70); }
+        heroUp()     { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, f * 1.04, 0.14, 'sine', 0.07), i * 65)); }
+        leak()       { this.tone(200, 80, 0.26, 'sawtooth', 0.09); }
+        clear()      { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, f * 1.03, 0.15, 'triangle', 0.07), i * 80)); }
+      }
+      const sfx = new SoundEngine();
+
+      // ==========================================
+      // 7. 遊戲核心狀態
+      // ==========================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const state = {
+        stage: 1,
+        waveInStage: 0,
+        wavesPerStage: 5,
+        waveActive: false,
+        autoWave: false,
+        gold: 150,
+        lives: 10,
+        maxLives: 15,
+        totalKills: 0,
+        paused: false,
+        speed: 1,
+        gameOver: false,
+
+        spawnQueue: [],
+        spawnTimer: 0,
+
+        towers: [],
+        enemies: [],
+        projectiles: [],
+        lasers: [],
+        fireZones: [],
+        acidZones: [],
+        novaEffects: [],
+        lightningArcs: [],
+        vortexes: [],
+        afterimages: [],
+        particles: [],
+        floatingTexts: [],
+
+        // 英雄狀態 (Lv.1 ~ Lv.30)
+        hero: null,
+        heroLevel: 1,
+        heroXp: 0,
+        heroMaxLevel: 30,
+
+        // 全局增益計時
+        globalRevealTimer: 0,
+        globalHornTimer: 0,
+        globalOverclockTimer: 0,
+        globalDoubleGoldTimer: 0,
+        globalCritDmgBuffTimer: 0,
+        elementalStormTimer: 0,
+        elementalStormTick: 0,
+
+        // 指揮官主動技能冷卻
+        tacticalCd: { orbital: 0, freeze: 0, overclock: 0 },
+        tacticalMaxCd: { orbital: 35, freeze: 40, overclock: 35 },
+
+        // 指揮部科技等級
+        tech: { atk: 0, spd: 0, gold: 0, xp: 0, repair: 0 },
+
+        // 互動狀態
+        buildMode: null,
+        selectedEntity: null,
+        hoverTile: null
+      };
+
+      function getHeroXpNeeded(lv) {
+        return Math.round(55 + (lv - 1) * 42 + Math.pow(lv - 1, 1.85) * 14);
+      }
+
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function dist(x1, y1, x2, y2) {
+        return Math.hypot(x2 - x1, y2 - y1);
+      }
+
+      function isBossStage(stage) {
+        return stage % 10 === 0;
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const map = {
+          info: 'bg-sky-950/92 border-sky-400/65 text-sky-200',
+          gold: 'bg-amber-950/92 border-amber-400/75 text-amber-200',
+          boss: 'bg-rose-950/95 border-rose-500 text-rose-200',
+          hero: 'bg-purple-950/95 border-purple-400 text-purple-200',
+          warn: 'bg-orange-950/92 border-orange-400/75 text-orange-200'
+        };
+        const el = document.createElement('div');
+        el.className = `toast-anim px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold shadow-2xl backdrop-blur-md ${map[type] || map.info}`;
+        el.textContent = msg;
+        container.innerHTML = '';
+        container.appendChild(el);
+      }
+
+      function showBossBanner(bossDef, stage) {
+        const banner = document.getElementById('boss-warning-banner');
+        document.getElementById('boss-warn-title').textContent = `Lv.${stage} ${bossDef.name}`;
+        document.getElementById('boss-warn-skill').textContent = `專屬技能：【${bossDef.skillName}】`;
+        banner.classList.remove('hidden', 'boss-banner-anim');
+        void banner.offsetWidth;
+        banner.classList.add('boss-banner-anim');
+        setTimeout(() => banner.classList.add('hidden'), 3200);
+      }
+
+      // ==========================================
+      // 8. 波次生成、下波預告與 8 大敵軍生態
+      // ==========================================
+      function getWaveEnemyCount(stage, waveInStage) {
+        // 每波約 20 + n (5~10 隨波數提升) 且隨關卡數量逐漸變多
+        const waveGrowth = (waveInStage - 1) * 6;
+        const stageGrowth = Math.floor((stage - 1) * 0.45);
+        return Math.min(72, 20 + waveGrowth + stageGrowth);
+      }
+
+      function getUpcomingWaveInfo() {
+        let nextStage = state.stage;
+        let nextWave = state.waveInStage + 1;
+        if (nextWave > state.wavesPerStage) {
+          nextStage = Math.min(MAX_STAGE, state.stage + 1);
+          nextWave = 1;
+        }
+        const isBoss = isBossStage(nextStage) && nextWave === state.wavesPerStage;
+        const count = getWaveEnemyCount(nextStage, nextWave);
+        const hasStealth = nextStage >= 4;
+        const hasVoid = nextStage >= 18;
+        if (isBoss) {
+          const b = BOSS_DEFS[nextStage] || BOSS_DEFS[100];
+          return `👑 魔王關【${b.name}】(${b.skillName}) + 精銳護衛！`;
+        }
+        const tags = ['步兵'];
+        if (nextWave >= 2 || nextStage >= 2) tags.push('疾行斥候');
+        if (nextStage >= 2) tags.push('重甲衛士');
+        if (hasStealth) tags.push('👁️隱形潛行者');
+        if (nextStage >= 6) tags.push('治癒祭司');
+        if (nextStage >= 8) tags.push('分裂史萊姆');
+        if (hasVoid) tags.push('👁️虛空刺客');
+        return `第${nextStage}-${nextWave}波 (${count}敵)：${tags.slice(0, 4).join('、')}${hasStealth ? ' ⚠️需真視' : ''}`;
+      }
+
+      function generateWaveEnemies(stage, waveInStage) {
+        const queue = [];
+        // 隨關卡平滑且具挑戰性地提升血量與護甲
+        const stageScale = Math.pow(1.105, stage - 1) * (1 + (stage - 1) * 0.18);
+        const waveScale = 1 + (waveInStage - 1) * 0.20;
+        const hpMult = stageScale * waveScale;
+
+        const isFinalBossWave = isBossStage(stage) && waveInStage === state.wavesPerStage;
+
+        if (isFinalBossWave) {
+          const bDef = BOSS_DEFS[stage] || BOSS_DEFS[100];
+          const bossHp = Math.round(1600 * hpMult * (1 + stage * 0.04));
+          queue.push({
+            type: 'boss',
+            name: bDef.name,
+            bossDef: bDef,
+            hp: bossHp,
+            maxHp: bossHp,
+            shield: stage === 10 || stage >= 90 ? Math.round(bossHp * 0.25) : 0,
+            maxShield: Math.round(bossHp * 0.35),
+            speed: Math.min(64, 34 + stage * 0.24),
+            radius: 24,
+            color: bDef.color,
+            armor: Math.min(0.45, 0.14 + stage * 0.003),
+            isBoss: true,
+            stealth: stage === 50,
+            xpValue: 50 + stage * 4,
+            interval: 1.4
+          });
+
+          // 魔王護衛群
+          const escortCount = Math.min(24, 10 + Math.floor(stage / 10) * 2);
+          const escortPool = ['armored', 'healer', 'fast', 'ghost', 'slime'];
+          if (stage >= 4) escortPool.push('stalker');
+          if (stage >= 20) escortPool.push('void_assassin');
+          for (let i = 0; i < escortCount; i++) {
+            queue.push(createEnemyBlueprint(escortPool[i % escortPool.length], hpMult, stage, 0.55));
+          }
+        } else {
+          const totalCount = getWaveEnemyCount(stage, waveInStage) + randInt(0, 4);
+          const pool = ['normal'];
+          if (waveInStage >= 2 || stage >= 2) pool.push('fast');
+          if (stage >= 2) pool.push('armored');
+          if (stage >= 3) pool.push('ghost');
+          if (stage >= 4) pool.push('stalker');       // 隱形怪
+          if (stage >= 6) pool.push('healer');
+          if (stage >= 8) pool.push('slime');
+          if (stage >= 18) pool.push('void_assassin'); // 高速高血隱形怪
+
+          for (let i = 0; i < totalCount; i++) {
+            let chosen = pool[i % pool.length];
+            if (Math.random() < 0.35) chosen = pool[randInt(0, pool.length - 1)];
+            const interval = Math.max(0.18, 0.65 - waveInStage * 0.045 - Math.min(0.28, stage * 0.0035));
+            queue.push(createEnemyBlueprint(chosen, hpMult, stage, interval));
+          }
+        }
+        return queue;
+      }
+
+      function createEnemyBlueprint(type, hpMult, stage, interval) {
+        const baseHp = 45 * hpMult;
+        const spdBonus = Math.min(34, (stage - 1) * 0.32);
+        const armorScale = Math.min(0.25, (stage - 1) * 0.0025);
+
+        switch (type) {
+          case 'fast':
+            return { type, hp: Math.round(baseHp * 0.72), maxHp: Math.round(baseHp * 0.72), speed: 94 + spdBonus, radius: 10, color: '#facc15', armor: armorScale * 0.5, xpValue: 5 + Math.floor(stage * 0.35), interval };
+          case 'armored':
+            return { type, hp: Math.round(baseHp * 1.85), maxHp: Math.round(baseHp * 1.85), speed: 44 + spdBonus * 0.55, radius: 15, color: '#8b5cf6', armor: Math.min(0.55, 0.25 + armorScale), xpValue: 8 + Math.floor(stage * 0.45), interval };
+          case 'ghost':
+            return { type, hp: Math.round(baseHp * 1.2), maxHp: Math.round(baseHp * 1.2), speed: 68 + spdBonus * 0.8, radius: 12, color: '#38bdf8', armor: 0.12 + armorScale, maxSlowCap: 0.35, xpValue: 7 + Math.floor(stage * 0.4), interval };
+          case 'stalker': // 暗影潛行者 (隱形)
+            return { type, hp: Math.round(baseHp * 1.05), maxHp: Math.round(baseHp * 1.05), speed: 78 + spdBonus * 0.85, radius: 11, color: '#a855f7', armor: armorScale, stealth: true, xpValue: 9 + Math.floor(stage * 0.45), interval };
+          case 'void_assassin': // 虛空刺客 (高速高血隱形)
+            return { type, hp: Math.round(baseHp * 1.65), maxHp: Math.round(baseHp * 1.65), speed: 102 + spdBonus * 0.9, radius: 13, color: '#e879f9', armor: 0.15 + armorScale, stealth: true, xpValue: 13 + Math.floor(stage * 0.55), interval };
+          case 'healer':
+            return { type, hp: Math.round(baseHp * 1.3), maxHp: Math.round(baseHp * 1.3), speed: 52 + spdBonus * 0.6, radius: 13, color: '#10b981', armor: armorScale, xpValue: 9 + Math.floor(stage * 0.45), interval };
+          case 'slime':
+            return { type, hp: Math.round(baseHp * 1.4), maxHp: Math.round(baseHp * 1.4), speed: 50 + spdBonus * 0.6, radius: 14, color: '#84cc16', armor: armorScale * 0.5, xpValue: 7 + Math.floor(stage * 0.4), interval };
+          default:
+            return { type: 'normal', hp: Math.round(baseHp), maxHp: Math.round(baseHp), speed: 60 + spdBonus * 0.7, radius: 12, color: '#f43f5e', armor: armorScale, xpValue: 5 + Math.floor(stage * 0.35), interval };
+        }
+      }
+
+      function spawnEnemy(tpl, overridePos = null) {
+        state.enemies.push({
+          id: Math.random().toString(36).slice(2),
+          type: tpl.type,
+          name: tpl.name || '',
+          bossDef: tpl.bossDef || null,
+          isBoss: !!tpl.isBoss,
+          x: overridePos ? overridePos.x : WAYPOINTS[0].x,
+          y: overridePos ? overridePos.y : WAYPOINTS[0].y,
+          wpIndex: overridePos ? overridePos.wpIndex : 1,
+          hp: tpl.hp,
+          maxHp: tpl.maxHp,
+          shield: tpl.shield || 0,
+          maxShield: tpl.maxShield || Math.round(tpl.maxHp * 0.4),
+          baseSpeed: tpl.speed,
+          radius: tpl.radius,
+          color: tpl.color,
+          armor: tpl.armor || 0,
+          maxSlowCap: tpl.maxSlowCap || 0.90,
+          xpValue: tpl.xpValue || 5,
+          distanceTraveled: overridePos ? overridePos.distanceTraveled : 0,
+
+          // 隱形與反隱系統
+          innateStealth: !!tpl.stealth,
+          tempStealthTimer: 0,
+          revealedTimer: 0,
+          permRevealed: false,
+
+          // 負面狀態與增益
+          slowTimer: 0,
+          slowFactor: 0,
+          freezeTimer: 0,
+          stunTimer: 0,
+          goldStatueTimer: 0,   // 點石成金
+          burnTimer: 0,
+          burnDps: 0,
+          burnTick: 0,
+          burnVuln: 0,
+          poisonStacks: 0,      // 蝕骨毒塔疊層
+          poisonPct: 0,
+          poisonTimer: 0,
+          poisonTick: 0,
+          poisonSlow: 0,
+          poisonArmorMelt: 0,
+          healReduction: 0,
+          vulnMark: 0,          // 真視塔易傷
+          vulnTimer: 0,
+          execVulnStacks: 0,    // 弓箭塔處決易傷
+          acidArmorShred: 0,
+          acidTimer: 0,
+          acidTick: 0,
+          acidDps: 0,
+
+          // 魔王專屬增益與冷卻
+          bossBuffTimer: 0,        // 狂怒戰鼓 +40% 速與減傷
+          unstoppableTimer: 0,     // 抵抗減速與凍結
+          bossSkillTimer: tpl.bossDef ? tpl.bossDef.cd * 0.45 : 0,
+          bossSkillIdx: 0,
+          healTimer: 2.5,
+          dead: false
+        });
+      }
+
+      function isEnemyStealthed(e) {
+        if (e.permRevealed || e.revealedTimer > 0 || state.globalRevealTimer > 0) return false;
+        return e.innateStealth || e.tempStealthTimer > 0;
+      }
+
+      // ==========================================
+      // 9. 距離移動輔助（前進瞬移 / 後退回溯）
+      // ==========================================
+      function advanceEnemyAlongPath(enemy, forwardDist) {
+        let rem = forwardDist;
+        while (rem > 0 && enemy.wpIndex < WAYPOINTS.length) {
+          const wp = WAYPOINTS[enemy.wpIndex];
+          const dx = wp.x - enemy.x;
+          const dy = wp.y - enemy.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= rem) {
+            enemy.x = wp.x;
+            enemy.y = wp.y;
+            enemy.distanceTraveled += d;
+            rem -= d;
+            enemy.wpIndex += 1;
+          } else {
+            enemy.x += (dx / d) * rem;
+            enemy.y += (dy / d) * rem;
+            enemy.distanceTraveled += rem;
+            rem = 0;
+          }
+        }
+      }
+
+      function rewindEnemyAlongPath(enemy, rewindDist) {
+        let rem = enemy.isBoss ? rewindDist * 0.4 : rewindDist;
+        while (rem > 0 && enemy.wpIndex > 0) {
+          const prevWp = WAYPOINTS[enemy.wpIndex - 1];
+          const dx = prevWp.x - enemy.x;
+          const dy = prevWp.y - enemy.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= rem) {
+            enemy.x = prevWp.x;
+            enemy.y = prevWp.y;
+            enemy.distanceTraveled = Math.max(0, enemy.distanceTraveled - d);
+            rem -= d;
+            if (enemy.wpIndex > 1) enemy.wpIndex -= 1;
+            else break;
+          } else {
+            enemy.x += (dx / d) * rem;
+            enemy.y += (dy / d) * rem;
+            enemy.distanceTraveled = Math.max(0, enemy.distanceTraveled - rem);
+            rem = 0;
+          }
+        }
+      }
+
+      // ==========================================
+      // 10. 防禦塔與英雄數值計算（含光環＋科技樹）
+      // ==========================================
+      function getHeroAuraStats() {
+        if (!state.hero) return null;
+        const lv = state.heroLevel;
+        const range = 145 + lv * 5; // Lv.1:150 -> Lv.30:295
+        if (state.hero.type === 'commander') {
+          return {
+            type: 'commander',
+            range,
+            dmgBonus: 0.15 + (lv - 1) * 0.025, // +15% ~ +87%
+            spdBonus: 0.10 + (lv - 1) * 0.02,  // +10% ~ +68%
+            critBonus: 0.12 + Math.floor(lv / 6) * 0.03
+          };
+        } else if (state.hero.type === 'alchemist') {
+          return {
+            type: 'alchemist',
+            range,
+            goldBonus: 0.25 + (lv - 1) * 0.035 // +25% ~ +126%
+          };
+        }
+        return { type: 'archmage', range };
+      }
+
+      function getTowerStats(tower) {
+        const def = TOWER_DEFS[tower.type];
+        const lvIdx = tower.level - 1;
+        let damage = def.baseDamage + def.damagePerLevel * lvIdx;
+        let range = def.ranges[lvIdx];
+        let cooldown = def.cooldown;
+        const upgradeCost = tower.level < 8 ? def.upgradeCosts[lvIdx] : null;
+
+        // 自身天賦數值調整
+        if (tower.type === 'archer' && tower.talent8 === 'arrowrain') cooldown *= 0.5;
+        if (tower.type === 'cannon' && tower.talent8 === 'stunshell') cooldown = 2.2;
+        if (tower.type === 'starlight' && tower.talent8 === 'gemini') cooldown = 1.0;
+        if (tower.type === 'truesight' && tower.talent8 === 'orbitalbeacon') range = Math.round(range * 1.25);
+
+        // 科技樹加成
+        let dmgMult = 1 + state.tech.atk * 0.08;
+        let spdMult = 1 + state.tech.spd * 0.06;
+        let rangeMult = 1.0;
+        let extraCrit = 0;
+
+        // 虛空聚能塔光環加成
+        for (const vt of state.towers) {
+          if (vt.type === 'vault' && vt.id !== tower.id && vt.empTimer <= 0) {
+            const vDef = TOWER_DEFS.vault;
+            const vIdx = vt.level - 1;
+            if (dist(tower.x, tower.y, vt.x, vt.y) <= vDef.ranges[vIdx]) {
+              const ocBonus = vt.talent4 === 'overclock' ? 0.20 : 0;
+              dmgMult += vDef.auraDmg[vIdx] + ocBonus;
+              spdMult += vDef.auraSpd[vIdx] + ocBonus;
+              if (vt.talent8 === 'rangeamp') rangeMult += 0.25;
+              if (vt.talent8 === 'critconduit') extraCrit += 0.20;
+            }
+          }
+        }
+
+        // 聖光統帥光環與 Lv.30 全圖光環
+        if (state.hero && state.hero.type === 'commander') {
+          const aura = getHeroAuraStats();
+          if (dist(tower.x, tower.y, state.hero.x, state.hero.y) <= aura.range) {
+            dmgMult += aura.dmgBonus;
+            spdMult += aura.spdBonus;
+            extraCrit += aura.critBonus;
+          }
+          if (state.heroLevel >= 30) {
+            dmgMult += 0.25;
+            spdMult += 0.25;
+          }
+        }
+
+        // 全局爆發增益（聖光號角 / 戰術超頻）
+        if (state.globalHornTimer > 0) spdMult += 0.35;
+        if (state.globalOverclockTimer > 0) spdMult += 0.60;
+
+        damage = Math.round(damage * dmgMult);
+        range = Math.round(range * rangeMult);
+        cooldown = Math.max(0.16, Number((cooldown / spdMult).toFixed(2)));
+
+        const stats = { damage, range, cooldown, upgradeCost, extraCrit };
+
+        if (tower.type === 'archer') {
+          stats.critChance = Math.min(1.0, def.critChances[lvIdx] + extraCrit);
+          stats.critMult = (tower.talent4 === 'pierce' ? 3.2 : 2.0) + (state.globalCritDmgBuffTimer > 0 ? 0.3 : 0);
+        } else if (tower.type === 'cannon') {
+          stats.splashRadius = def.splashRadii[lvIdx];
+        } else if (tower.type === 'frost') {
+          stats.slowAmount = def.slowAmounts[lvIdx];
+        } else if (tower.type === 'truesight') {
+          stats.vulnBonus = def.vulnBonuses[lvIdx] + (tower.talent8 === 'orbitalbeacon' ? 0.25 : 0);
+        } else if (tower.type === 'venom') {
+          stats.poisonPct = def.poisonPcts[lvIdx];
+        } else if (tower.type === 'tesla') {
+          stats.chains = def.chains[lvIdx] + (tower.talent4 === 'infarc' ? 4 : 0);
+        } else if (tower.type === 'vault') {
+          stats.waveGold = def.waveGold[lvIdx];
+          stats.auraSpd = def.auraSpd[lvIdx] + (tower.talent4 === 'overclock' ? 0.20 : 0);
+          stats.auraDmg = def.auraDmg[lvIdx] + (tower.talent4 === 'overclock' ? 0.20 : 0);
+        }
+        return stats;
+      }
+
+      // ==========================================
+      // 11. 建造、升級、天賦與英雄系統
+      // ==========================================
+      function canBuildAt(c, r) {
+        if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
+        if (pathGrid[r][c]) return false;
+        if (state.hero && state.hero.c === c && state.hero.r === r) return false;
+        return !state.towers.some(t => t.c === c && t.r === r);
+      }
+
+      function buildTower(type, c, r) {
+        const def = TOWER_DEFS[type];
+        if (!canBuildAt(c, r)) return false;
+        if (state.gold < def.cost) {
+          showToast(`🪙 金錢不足！建造 ${def.name} 需要 ${def.cost} G`, 'warn');
+          return false;
+        }
+        state.gold -= def.cost;
+        const tower = {
+          id: Math.random().toString(36).slice(2),
+          kind: 'tower',
+          type, c, r,
+          x: c * TILE + TILE / 2,
+          y: r * TILE + TILE / 2,
+          level: 1,
+          totalInvested: def.cost,
+          targetPriority: 'first', // first | strong | weak | stealth
+          talent4: null,
+          talent8: null,
+          cooldownTimer: 0,
+          specialTimer: 0,
+          empTimer: 0, // 電磁干擾癱瘓時間
+          attackCount: 0,
+          focusTargetId: null,
+          focusStacks: 0,
+          angle: 0,
+          kills: 0
+        };
+        state.towers.push(tower);
+        state.selectedEntity = tower;
+        sfx.build();
+        spawnParticles(tower.x, tower.y, def.accent, 12);
+        updateUI();
+        return true;
+      }
+
+      function summonOrSwitchHero(heroType, c = null, r = null) {
+        const def = HERO_DEFS[heroType];
+        if (state.hero) {
+          state.hero.type = heroType;
+          state.selectedEntity = state.hero;
+          sfx.heroUp();
+          spawnParticles(state.hero.x, state.hero.y, def.accent, 18);
+          showToast(`👑 英雄切換為【${def.name}】（保留 Lv.${state.heroLevel}）`, 'hero');
+          updateUI();
+          return true;
+        }
+        if (c === null || r === null || !canBuildAt(c, r)) return false;
+        state.hero = {
+          id: 'hero-main',
+          kind: 'hero',
+          type: heroType, c, r,
+          x: c * TILE + TILE / 2,
+          y: r * TILE + TILE / 2,
+          baseTimer: 0.8,
+          ultTimers: { 6: 3, 12: 5, 18: 7, 24: 9, 30: 10 },
+          kills: 0
+        };
+        state.buildMode = null;
+        state.selectedEntity = state.hero;
+        sfx.heroUp();
+        spawnParticles(state.hero.x, state.hero.y, def.accent, 22);
+        showToast(`👑 【${def.name}】降臨戰場！最高 Lv.30，每 6 級解鎖終極技能`, 'hero');
+        updateUI();
+        return true;
+      }
+
+      function grantHeroXp(rawXp) {
+        if (!state.hero || state.heroLevel >= state.heroMaxLevel) return;
+        const mult = 1 + state.tech.xp * 0.20;
+        state.heroXp += Math.round(rawXp * mult);
+        let leveled = false;
+        while (state.heroLevel < state.heroMaxLevel && state.heroXp >= getHeroXpNeeded(state.heroLevel)) {
+          state.heroXp -= getHeroXpNeeded(state.heroLevel);
+          state.heroLevel += 1;
+          leveled = true;
+          if (state.heroLevel % 6 === 0) {
+            const ult = HERO_DEFS[state.hero.type].ultimates.find(u => u.lv === state.heroLevel);
+            if (ult) showToast(`🌟 英雄 Lv.${state.heroLevel} 解鎖終極技能【${ult.name}】！`, 'hero');
+          }
+        }
+        if (leveled) {
+          sfx.heroUp();
+          spawnParticles(state.hero.x, state.hero.y, '#e879f9', 24);
+          addFloatingText(state.hero.x, state.hero.y - 24, `HERO Lv.${state.heroLevel}!`, '#f0abfc', 16, true);
+        }
+      }
+
+      function buyHeroTraining() {
+        if (!state.hero || state.heroLevel >= state.heroMaxLevel) return;
+        const cost = 100 + state.heroLevel * 35;
+        if (state.gold < cost) {
+          showToast(`🪙 金錢不足！特訓灌注需要 ${cost} G`, 'warn');
+          return;
+        }
+        state.gold -= cost;
+        const xpGain = Math.round(getHeroXpNeeded(state.heroLevel) * 0.55);
+        grantHeroXp(xpGain);
+        addFloatingText(state.hero.x, state.hero.y - 16, `+${xpGain} XP`, '#c084fc', 13, true);
+        updateUI();
+      }
+
+      function upgradeSelectedTower() {
+        const t = state.selectedEntity;
+        if (!t || t.kind !== 'tower' || t.level >= 8) return;
+        const stats = getTowerStats(t);
+        if (state.gold < stats.upgradeCost) {
+          showToast(`🪙 金錢不足！升級需要 ${stats.upgradeCost} G`, 'warn');
+          return;
+        }
+        state.gold -= stats.upgradeCost;
+        t.totalInvested += stats.upgradeCost;
+        t.level += 1;
+        sfx.upgrade();
+        spawnParticles(t.x, t.y, '#fde047', 16);
+        if (t.level === 4 || t.level === 8) {
+          showToast(`🌟 ${TOWER_DEFS[t.type].name} 達成 Lv.${t.level}！請於右側選擇天賦分支`, 'gold');
+        }
+        updateUI();
+      }
+
+      function selectTowerTalent(tier, branch) {
+        const t = state.selectedEntity;
+        if (!t || t.kind !== 'tower') return;
+        const obj = TOWER_DEFS[t.type].talents[tier][branch];
+        if (!obj) return;
+        if (tier === 4 && t.level >= 4 && !t.talent4) {
+          t.talent4 = obj.id;
+          sfx.heroUp();
+          spawnParticles(t.x, t.y, '#38bdf8', 20);
+          showToast(`✨ 覺醒 Lv.4 天賦【${obj.name}】！`, 'info');
+        } else if (tier === 8 && t.level >= 8 && !t.talent8) {
+          t.talent8 = obj.id;
+          sfx.heroUp();
+          spawnParticles(t.x, t.y, '#facc15', 26);
+          showToast(`🔥 覺醒 Lv.8 終極天賦【${obj.name}】！`, 'gold');
+        }
+        updateUI();
+      }
+
+      function sellSelectedTower() {
+        const t = state.selectedEntity;
+        if (!t || t.kind !== 'tower') return;
+        const refund = Math.round(t.totalInvested * 0.7);
+        state.gold += refund;
+        addFloatingText(t.x, t.y - 10, `+${refund}g`, '#fbbf24', 15, true);
+        spawnParticles(t.x, t.y, '#fbbf24', 12);
+        state.towers = state.towers.filter(x => x.id !== t.id);
+        state.selectedEntity = null;
+        sfx.build();
+        updateUI();
+      }
+
+      // ==========================================
+      // 12. 傷害計算（護盾吸收、破盾、易傷、毒素傳染）
+      // ==========================================
+      function damageEnemy(enemy, rawAmount, sourceEntity, opts = {}) {
+        if (enemy.dead || rawAmount <= 0) return;
+
+        // 減傷與護甲計算
+        let armor = Math.max(0, enemy.armor - enemy.acidArmorShred - enemy.poisonArmorMelt);
+        if (opts.trueDamage || opts.ignoreArmor) armor = 0;
+        let dmgReduction = enemy.bossBuffTimer > 0 ? 0.25 : 0; // 狂怒戰鼓減傷
+
+        // 易傷倍率彙整
+        let vuln = 1.0;
+        if ((enemy.slowTimer > 0 || enemy.freezeTimer > 0) && hasShatterAura(enemy)) vuln += 0.25;
+        if (enemy.vulnTimer > 0) vuln += enemy.vulnMark;
+        if (enemy.burnVuln > 0) vuln += enemy.burnVuln;
+        if (enemy.execVulnStacks > 0) vuln += Math.min(0.60, enemy.execVulnStacks * 0.12);
+        if (state.globalRevealTimer > 0) vuln += 0.25;
+
+        let finalDmg = rawAmount * (1 - armor) * (1 - dmgReduction) * vuln;
+
+        // 護盾吸收判定（電塔對護盾造成 2x ~ 4x 傷害）
+        if (enemy.shield > 0) {
+          const shieldMult = opts.shieldMult || 1.0;
+          const shieldDmg = finalDmg * shieldMult;
+          if (enemy.shield >= shieldDmg) {
+            enemy.shield -= shieldDmg;
+            if (opts.shieldMult > 1) addFloatingText(enemy.x, enemy.y - enemy.radius - 6, `⚡破盾-${Math.round(shieldDmg)}`, '#38bdf8', 11, true);
+            return;
+          } else {
+            const overflow = (shieldDmg - enemy.shield) / shieldMult;
+            enemy.shield = 0;
+            addFloatingText(enemy.x, enemy.y - enemy.radius - 10, '💥護盾擊破!', '#38bdf8', 13, true);
+            if (opts.shieldBreakBoom) {
+              state.novaEffects.push({ x: enemy.x, y: enemy.y, maxRadius: 75, radius: 10, color: '#38bdf8', life: 0.4, maxLife: 0.4 });
+              for (const other of state.enemies) {
+                if (!other.dead && other.id !== enemy.id && dist(enemy.x, enemy.y, other.x, other.y) <= 75) {
+                  damageEnemy(other, 200, sourceEntity);
+                }
+              }
+            }
+            finalDmg = overflow;
+          }
+        }
+
+        enemy.hp -= finalDmg;
+
+        if (opts.isCrit) {
+          addFloatingText(enemy.x, enemy.y - enemy.radius - 8, `${Math.round(finalDmg)}!`, '#fbbf24', 15, true);
+        } else if (opts.isTrue) {
+          addFloatingText(enemy.x, enemy.y - enemy.radius - 8, `★${Math.round(finalDmg)}`, '#a5b4fc', 13, true);
+        }
+
+        if (enemy.hp <= 0) {
+          enemy.dead = true;
+          state.totalKills += 1;
+          if (sourceEntity) sourceEntity.kills = (sourceEntity.kills || 0) + 1;
+
+          // 瘟疫擴散天賦：中毒死亡傳染
+          if (enemy.poisonStacks > 0 && enemy.plagueSpread) {
+            spawnParticles(enemy.x, enemy.y, '#84cc16', 12);
+            for (const ally of state.enemies) {
+              if (!ally.dead && dist(enemy.x, enemy.y, ally.x, ally.y) <= 75) {
+                ally.poisonStacks = Math.min(8, ally.poisonStacks + Math.max(1, Math.floor(enemy.poisonStacks / 2)));
+                ally.poisonPct = Math.max(ally.poisonPct, enemy.poisonPct);
+                ally.poisonTimer = 4.5;
+                ally.healReduction = Math.max(ally.healReduction, 0.5);
+              }
+            }
+          }
+
+          // 分裂史萊姆死亡分裂
+          if (enemy.type === 'slime') {
+            for (let s = 0; s < 2; s++) {
+              const off = s === 0 ? -10 : 10;
+              spawnEnemy({
+                type: 'mini_slime', hp: Math.round(enemy.maxHp * 0.35), maxHp: Math.round(enemy.maxHp * 0.35),
+                speed: enemy.baseSpeed * 1.25, radius: 9, color: '#a3e635', armor: 0, xpValue: 3
+              }, { x: enemy.x + off, y: enemy.y + off * 0.5, wpIndex: enemy.wpIndex, distanceTraveled: enemy.distanceTraveled });
+            }
+          }
+
+          // 擊殺金幣計算：6~18 + (關卡-1)*3
+          const a = (state.stage - 1) * 3;
+          let reward = randInt(6, 18 + a);
+          if (enemy.isBoss) reward *= 8;
+          if (enemy.goldStatueTimer > 0) reward *= 3; // 點石成金 3 倍
+
+          // 科技樹與煉金術士加成
+          let goldMult = 1 + state.tech.gold * 0.10;
+          if (state.hero && state.hero.type === 'alchemist') {
+            const aura = getHeroAuraStats();
+            if (dist(enemy.x, enemy.y, state.hero.x, state.hero.y) <= aura.range) {
+              goldMult += aura.goldBonus;
+            }
+          }
+          if (state.globalDoubleGoldTimer > 0) goldMult *= 2;
+          reward = Math.round(reward * goldMult);
+
+          state.gold += reward;
+          grantHeroXp(enemy.xpValue || 5);
+
+          addFloatingText(enemy.x, enemy.y - 8, `+${reward}g`, '#fde047', enemy.isBoss ? 18 : 11, true);
+          spawnParticles(enemy.x, enemy.y, enemy.color, enemy.isBoss ? 34 : 8);
+          updateUI();
+        }
+      }
+
+      function hasShatterAura(enemy) {
+        return state.towers.some(t => t.type === 'frost' && t.talent4 === 'shatter' && dist(t.x, t.y, enemy.x, enemy.y) <= getTowerStats(t).range + 20);
+      }
+
+      function addFloatingText(x, y, text, color, size = 12, bold = false) {
+        if (state.floatingTexts.length > 55) state.floatingTexts.shift();
+        state.floatingTexts.push({ x, y, text, color, size, bold, life: 0.88, maxLife: 0.88, vy: -34 });
+      }
+
+      function spawnParticles(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+          if (state.particles.length > 180) state.particles.shift();
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 25 + Math.random() * 90;
+          state.particles.push({
+            x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            color, size: 1.8 + Math.random() * 2.5, life: 0.3 + Math.random() * 0.25, maxLife: 0.55
+          });
+        }
+      }
+
+      // ==========================================
+      // 13. 魔王主動技能施放邏輯 (10種魔王機制)
+      // ==========================================
+      function castBossSkill(boss, skillKey) {
+        sfx.bossSkill();
+        switch (skillKey) {
+          case 'shield': {
+            const shieldAmt = Math.round(boss.maxHp * 0.16);
+            boss.shield = Math.min(boss.maxShield, boss.shield + shieldAmt);
+            for (const ally of state.enemies) {
+              if (!ally.dead && ally.id !== boss.id && dist(boss.x, boss.y, ally.x, ally.y) <= 170) {
+                ally.shield = Math.min(ally.maxHp * 0.6, ally.shield + Math.round(ally.maxHp * 0.4));
+              }
+            }
+            state.novaEffects.push({ x: boss.x, y: boss.y, maxRadius: 170, radius: 15, color: '#38bdf8', life: 0.55, maxLife: 0.55 });
+            addFloatingText(boss.x, boss.y - 32, '🛡️【群體護盾】', '#38bdf8', 15, true);
+            break;
+          }
+          case 'blink': {
+            state.afterimages.push({ x: boss.x, y: boss.y, radius: boss.radius, color: boss.color, life: 0.65, maxLife: 0.65 });
+            advanceEnemyAlongPath(boss, 95);
+            spawnParticles(boss.x, boss.y, '#facc15', 18);
+            addFloatingText(boss.x, boss.y - 32, '⚡【空間瞬移】', '#facc15', 15, true);
+            break;
+          }
+          case 'buff': {
+            boss.bossBuffTimer = 5.0;
+            for (const ally of state.enemies) {
+              if (!ally.dead && dist(boss.x, boss.y, ally.x, ally.y) <= 190) {
+                ally.bossBuffTimer = 5.0;
+              }
+            }
+            state.novaEffects.push({ x: boss.x, y: boss.y, maxRadius: 190, radius: 15, color: '#f97316', life: 0.55, maxLife: 0.55 });
+            addFloatingText(boss.x, boss.y - 32, '🔥【群體增益】+40%速', '#fb923c', 15, true);
+            break;
+          }
+          case 'unstoppable': {
+            boss.unstoppableTimer = 5.5;
+            boss.freezeTimer = 0;
+            boss.slowTimer = 0;
+            for (const ally of state.enemies) {
+              if (!ally.dead && dist(boss.x, boss.y, ally.x, ally.y) <= 185) {
+                ally.unstoppableTimer = 5.5;
+                ally.freezeTimer = 0;
+                ally.slowTimer = 0;
+              }
+            }
+            state.novaEffects.push({ x: boss.x, y: boss.y, maxRadius: 185, radius: 15, color: '#22d3ee', life: 0.55, maxLife: 0.55 });
+            addFloatingText(boss.x, boss.y - 32, '❄️【抵抗減速】免疫控場', '#67e8f9', 15, true);
+            break;
+          }
+          case 'stealth': {
+            boss.tempStealthTimer = 5.0;
+            for (const ally of state.enemies) {
+              if (!ally.dead && dist(boss.x, boss.y, ally.x, ally.y) <= 180) {
+                ally.tempStealthTimer = 5.0;
+              }
+            }
+            state.novaEffects.push({ x: boss.x, y: boss.y, maxRadius: 180, radius: 15, color: '#a855f7', life: 0.55, maxLife: 0.55 });
+            addFloatingText(boss.x, boss.y - 32, '👁️【群體隱形】5秒', '#d8b4fe', 15, true);
+            break;
+          }
+          case 'heal': {
+            for (const ally of state.enemies) {
+              if (!ally.dead) {
+                const eff = Math.max(0.2, 1 - ally.healReduction);
+                ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.10 * eff);
+              }
+            }
+            state.novaEffects.push({ x: boss.x, y: boss.y, maxRadius: 260, radius: 20, color: '#10b981', life: 0.6, maxLife: 0.6 });
+            addFloatingText(boss.x, boss.y - 32, '✚【群體治癒】', '#34d399', 15, true);
+            break;
+          }
+          case 'summon': {
+            const hpMult = Math.pow(1.105, state.stage - 1) * (1 + (state.stage - 1) * 0.16);
+            const types = ['fast', 'stalker', 'fast', 'stalker'];
+            types.forEach((tp, idx) => {
+              const bp = createEnemyBlueprint(tp, hpMult * 0.75, state.stage, 0.5);
+              spawnEnemy(bp, {
+                x: boss.x + (idx - 1.5) * 14,
+                y: boss.y + ((idx % 2) * 14 - 7),
+                wpIndex: boss.wpIndex,
+                distanceTraveled: boss.distanceTraveled
+              });
+            });
+            spawnParticles(boss.x, boss.y, '#84cc16', 22);
+            addFloatingText(boss.x, boss.y - 32, '👾【召喚護衛】', '#a3e635', 15, true);
+            break;
+          }
+          case 'emp': {
+            const targets = state.towers
+              .map(t => ({ t, d: dist(boss.x, boss.y, t.x, t.y) }))
+              .sort((a, b) => a.d - b.d)
+              .slice(0, 2);
+            for (const item of targets) {
+              item.t.empTimer = 3.0;
+              state.lightningArcs.push({ points: [{ x: boss.x, y: boss.y }, { x: item.t.x, y: item.t.y }], color: '#818cf8', life: 0.45, maxLife: 0.45 });
+              addFloatingText(item.t.x, item.t.y - 18, '⚡癱瘓3s!', '#a5b4fc', 12, true);
+            }
+            addFloatingText(boss.x, boss.y - 32, '⚡【電磁干擾】', '#818cf8', 15, true);
+            break;
+          }
+        }
+      }
+
+      // ==========================================
+      // 14. 目標篩選與防禦塔攻擊邏輯
+      // ==========================================
+      function selectTargetsForTower(tower, stats, count = 1) {
+        const canSeeStealth = tower.type === 'truesight';
+        const candidates = state.enemies.filter(e => {
+          if (e.dead) return false;
+          if (!canSeeStealth && isEnemyStealthed(e)) return false;
+          return dist(tower.x, tower.y, e.x, e.y) <= stats.range;
+        });
+        if (candidates.length === 0) return [];
+
+        const prio = tower.targetPriority || 'first';
+        candidates.sort((a, b) => {
+          if (prio === 'strong') return b.hp - a.hp;
+          if (prio === 'weak') return a.hp - b.hp;
+          if (prio === 'stealth') {
+            const aS = (a.innateStealth || a.tempStealthTimer > 0) ? 1 : 0;
+            const bS = (b.innateStealth || b.tempStealthTimer > 0) ? 1 : 0;
+            if (bS !== aS) return bS - aS;
+          }
+          return b.distanceTraveled - a.distanceTraveled;
+        });
+        return candidates.slice(0, count);
+      }
+
+      function executeTowerAttack(tower, target, stats, allCandidates) {
+        const def = TOWER_DEFS[tower.type];
+
+        // 1) 星空塔：瞬發真實雷射
+        if (tower.type === 'starlight') {
+          sfx.laser();
+          let dmg = stats.damage;
+          if (tower.talent4 === 'focus') {
+            if (tower.focusTargetId === target.id) tower.focusStacks += 1;
+            else { tower.focusTargetId = target.id; tower.focusStacks = 0; }
+            dmg = Math.round(dmg * (1 + tower.focusStacks * 0.35));
+          }
+          const isCrit = stats.extraCrit > 0 && Math.random() < stats.extraCrit;
+          if (isCrit) dmg = Math.round(dmg * 1.8);
+
+          damageEnemy(target, dmg, tower, { trueDamage: true, isTrue: true, isCrit });
+          state.lasers.push({ x1: tower.x, y1: tower.y, x2: target.x, y2: target.y, width: 3.4, color: '#818cf8', life: 0.2, maxLife: 0.2 });
+
+          if (tower.talent4 === 'refract') {
+            let prev = target;
+            const visited = new Set([target.id]);
+            for (let b = 0; b < 3; b++) {
+              const nxt = state.enemies.find(e => !e.dead && !visited.has(e.id) && !isEnemyStealthed(e) && dist(prev.x, prev.y, e.x, e.y) <= 135);
+              if (!nxt) break;
+              visited.add(nxt.id);
+              damageEnemy(nxt, Math.round(dmg * 0.7), tower, { trueDamage: true, isTrue: true });
+              state.lasers.push({ x1: prev.x, y1: prev.y, x2: nxt.x, y2: nxt.y, width: 2.0, color: '#38bdf8', life: 0.2, maxLife: 0.2 });
+              prev = nxt;
+            }
+          }
+
+          if (tower.talent8 === 'meteor' && tower.attackCount % 5 === 0) {
+            state.novaEffects.push({ x: target.x, y: target.y, maxRadius: 85, radius: 10, color: '#c084fc', life: 0.45, maxLife: 0.45 });
+            spawnParticles(target.x, target.y, '#e879f9', 20);
+            addFloatingText(target.x, target.y - 20, '☄️銀河隕石!', '#e879f9', 13, true);
+            for (const e of state.enemies) {
+              if (!e.dead && dist(target.x, target.y, e.x, e.y) <= 85) {
+                damageEnemy(e, 450, tower, { trueDamage: true, isTrue: true });
+              }
+            }
+          }
+          return;
+        }
+
+        // 2) 啟明真視塔：灼熱太陽光束 + 易傷
+        if (tower.type === 'truesight') {
+          sfx.laser();
+          damageEnemy(target, stats.damage, tower);
+          target.vulnMark = Math.max(target.vulnMark, stats.vulnBonus);
+          target.vulnTimer = 3.5;
+          state.lasers.push({ x1: tower.x, y1: tower.y, x2: target.x, y2: target.y, width: 2.8, color: '#fde047', life: 0.18, maxLife: 0.18 });
+
+          if (tower.talent4 === 'solarflare') {
+            spawnParticles(target.x, target.y, '#fde047', 10);
+            for (const e of state.enemies) {
+              if (!e.dead && e.id !== target.id && dist(target.x, target.y, e.x, e.y) <= 68) {
+                damageEnemy(e, Math.round(stats.damage * 0.7), tower);
+              }
+            }
+          }
+          return;
+        }
+
+        // 3) 特斯拉電塔：連鎖閃電 + 破盾雙倍
+        if (tower.type === 'tesla') {
+          sfx.lightning();
+          let curr = target;
+          const visited = new Set();
+          const pts = [{ x: tower.x, y: tower.y }];
+          const shieldMult = tower.talent8 === 'shieldbreak' ? 4.0 : 2.0;
+
+          for (let i = 0; i < stats.chains; i++) {
+            if (!curr) break;
+            visited.add(curr.id);
+            pts.push({ x: curr.x, y: curr.y });
+            const decay = tower.talent4 === 'infarc' ? 1.0 : Math.pow(0.92, i);
+            damageEnemy(curr, Math.round(stats.damage * decay), tower, {
+              shieldMult,
+              shieldBreakBoom: tower.talent8 === 'shieldbreak'
+            });
+            if (!curr.dead && tower.talent4 === 'highvolt' && Math.random() < 0.35 && curr.unstoppableTimer <= 0) {
+              curr.stunTimer = Math.max(curr.stunTimer, curr.isBoss ? 0.3 : 0.7);
+            }
+            curr = state.enemies.find(e => !e.dead && !visited.has(e.id) && !isEnemyStealthed(e) && dist(curr.x, curr.y, e.x, e.y) <= 130);
+          }
+          state.lightningArcs.push({ points: pts, color: '#38bdf8', life: 0.26, maxLife: 0.26 });
+          return;
+        }
+
+        // 4) 投射物類：弓箭、砲塔、霜凍、毒塔
+        if (tower.type === 'archer') {
+          sfx.shoot();
+          spawnProjectile('archer', tower, target, stats, 1.0);
+          if (tower.talent4 === 'multishot' && Math.random() < 0.45) {
+            const extra = [allCandidates[1] || target, allCandidates[2] || target];
+            extra.forEach((et, idx) => setTimeout(() => { if (!et.dead) spawnProjectile('archer', tower, et, stats, 0.75); }, (idx + 1) * 70));
+          }
+        } else if (tower.type === 'cannon') {
+          sfx.cannon();
+          spawnProjectile('cannon', tower, target, stats, 1.0);
+        } else if (tower.type === 'frost') {
+          sfx.frost();
+          spawnProjectile('frost', tower, target, stats, 1.0);
+          if (tower.talent8 === 'iceshards') {
+            const extra = allCandidates.slice(1, 3);
+            extra.forEach(et => spawnProjectile('frost', tower, et, stats, 0.8));
+          }
+        } else if (tower.type === 'venom') {
+          sfx.shoot();
+          spawnProjectile('venom', tower, target, stats, 1.0);
+        }
+      }
+
+      function spawnProjectile(type, sourceTower, target, stats, dmgScale) {
+        state.projectiles.push({
+          type, sourceTower, target,
+          x: sourceTower.x, y: sourceTower.y,
+          tx: target.x, ty: target.y,
+          speed: TOWER_DEFS[type].projectileSpeed,
+          stats, dmgScale, hit: false
+        });
+      }
+
+      function onProjectileImpact(p) {
+        const { type, stats, sourceTower } = p;
+
+        if (type === 'archer') {
+          if (p.target && !p.target.dead) {
+            const isCrit = Math.random() < stats.critChance;
+            let rawDmg = stats.damage * (p.dmgScale || 1) * (isCrit ? stats.critMult : 1);
+            if (sourceTower.talent8 === 'execute') {
+              p.target.execVulnStacks = Math.min(5, p.target.execVulnStacks + 1);
+              if (p.target.hp / p.target.maxHp < 0.4) rawDmg *= 2;
+            }
+            if (sourceTower.talent8 === 'arrowrain' && !p.target.isBoss && p.target.unstoppableTimer <= 0) {
+              rewindEnemyAlongPath(p.target, 7);
+            }
+            damageEnemy(p.target, rawDmg, sourceTower, { isCrit, ignoreArmor: sourceTower.talent4 === 'pierce' });
+            spawnParticles(p.tx, p.ty, isCrit ? '#fbbf24' : '#34d399', isCrit ? 8 : 4);
+          }
+        } else if (type === 'cannon') {
+          spawnParticles(p.tx, p.ty, '#f97316', 14);
+          const stunDur = sourceTower.talent8 === 'stunshell' ? 1.0 : 0;
+          for (const e of state.enemies) {
+            if (!e.dead && dist(p.tx, p.ty, e.x, e.y) <= stats.splashRadius + e.radius * 0.5) {
+              damageEnemy(e, stats.damage, sourceTower);
+              if (stunDur > 0 && !e.dead && e.unstoppableTimer <= 0) {
+                e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.4 : stunDur);
+              }
+            }
+          }
+          if (sourceTower.talent4 === 'cluster') {
+            for (let c = 0; c < 3; c++) {
+              const ang = (Math.PI * 2 / 3) * c + Math.random() * 0.5;
+              const sx = p.tx + Math.cos(ang) * 32;
+              const sy = p.ty + Math.sin(ang) * 32;
+              spawnParticles(sx, sy, '#fbbf24', 7);
+              for (const e of state.enemies) {
+                if (!e.dead && dist(sx, sy, e.x, e.y) <= 44) damageEnemy(e, Math.round(stats.damage * 0.45), sourceTower);
+              }
+            }
+          }
+          // 砲塔 Lv.4+ 必備燃燒彈地面效果（若選高爆燃燒彈或溫壓焦土再強化）
+          if (sourceTower.level >= 4) {
+            const isThermo = sourceTower.talent8 === 'thermobaric';
+            const isNapalm = sourceTower.talent4 === 'napalm';
+            state.fireZones.push({
+              x: p.tx, y: p.ty,
+              radius: isThermo ? stats.splashRadius * 1.3 : stats.splashRadius * 0.85,
+              life: 4.0, maxLife: 4.0,
+              dps: isThermo ? 45 : (isNapalm ? 15 : 10),
+              vuln: isThermo ? 0.20 : 0,
+              sourceTower
+            });
+          }
+        } else if (type === 'frost') {
+          if (p.target && !p.target.dead) {
+            damageEnemy(p.target, stats.damage, sourceTower);
+            if (!p.target.dead && p.target.unstoppableTimer <= 0) {
+              p.target.slowFactor = Math.max(p.target.slowFactor, stats.slowAmount);
+              p.target.slowTimer = 2.6;
+            }
+            spawnParticles(p.tx, p.ty, '#22d3ee', 7);
+          }
+        } else if (type === 'venom') {
+          spawnParticles(p.tx, p.ty, '#84cc16', 10);
+          const isBioNuke = sourceTower.talent8 === 'bionuke' && sourceTower.attackCount % 4 === 0;
+          for (const e of state.enemies) {
+            if (!e.dead && dist(p.tx, p.ty, e.x, e.y) <= 55) {
+              damageEnemy(e, stats.damage, sourceTower);
+              if (!e.dead) {
+                e.poisonStacks = Math.min(8, e.poisonStacks + 1);
+                e.poisonPct = Math.max(e.poisonPct, stats.poisonPct);
+                e.poisonTimer = 5.0;
+                e.healReduction = Math.max(e.healReduction, sourceTower.talent8 === 'neurotoxin' ? 0.80 : 0.50);
+                if (sourceTower.talent4 === 'plague') e.plagueSpread = true;
+                if (sourceTower.talent4 === 'acidmelt') e.poisonArmorMelt = Math.min(0.40, e.poisonStacks * 0.08);
+                if (sourceTower.talent8 === 'neurotoxin' && e.unstoppableTimer <= 0) {
+                  e.slowFactor = Math.max(e.slowFactor, 0.35);
+                  e.slowTimer = Math.max(e.slowTimer, 2.5);
+                }
+                if (isBioNuke) {
+                  const nukeDmg = Math.min(e.maxHp * 0.18, e.maxHp * e.poisonPct * e.poisonStacks * 2.5);
+                  damageEnemy(e, nukeDmg, sourceTower, { trueDamage: true, isTrue: true });
+                }
+              }
+            }
+          }
+          if (isBioNuke) {
+            state.novaEffects.push({ x: p.tx, y: p.ty, maxRadius: 68, radius: 10, color: '#84cc16', life: 0.4, maxLife: 0.4 });
+            addFloatingText(p.tx, p.ty - 16, '☢️生化引爆!', '#a3e635', 12, true);
+          }
+        }
+      }
+
+      // ==========================================
+      // 15. 英雄 Lv.1~30 自動戰鬥與 5 大終極技能
+      // ==========================================
+      function updateHeroLogic(dt) {
+        const h = state.hero;
+        if (!h) return;
+        const lv = state.heroLevel;
+        const aura = getHeroAuraStats();
+        const enemiesAlive = state.enemies.filter(e => !e.dead);
+
+        // 基礎常駐技能
+        h.baseTimer -= dt;
+        if (h.baseTimer <= 0 && enemiesAlive.length > 0) {
+          if (h.type === 'archmage') {
+            const inRange = enemiesAlive.filter(e => dist(h.x, h.y, e.x, e.y) <= aura.range + 90);
+            if (inRange.length > 0) {
+              h.baseTimer = 2.0;
+              const cnt = Math.min(6, 2 + Math.floor(lv / 5));
+              const dmg = 35 + lv * 22;
+              for (let i = 0; i < cnt; i++) {
+                const t = inRange[i % inRange.length];
+                state.lasers.push({ x1: h.x, y1: h.y, x2: t.x, y2: t.y, width: 2.5, color: '#e879f9', life: 0.2, maxLife: 0.2 });
+                damageEnemy(t, dmg, h);
+              }
+            } else h.baseTimer = 0.3;
+          } else if (h.type === 'alchemist') {
+            const tgt = enemiesAlive.find(e => dist(h.x, h.y, e.x, e.y) <= aura.range + 50);
+            if (tgt) {
+              h.baseTimer = 3.8;
+              state.acidZones.push({ x: tgt.x, y: tgt.y, radius: 66, life: 4.5, dps: 14 + lv * 8 });
+              spawnParticles(tgt.x, tgt.y, '#2dd4bf', 10);
+            } else h.baseTimer = 0.4;
+          } else {
+            h.baseTimer = 1.0;
+          }
+        }
+
+        // 聖光統帥 Lv.12+ 光環自帶反隱形
+        if (h.type === 'commander' && lv >= 12) {
+          for (const e of enemiesAlive) {
+            if (dist(h.x, h.y, e.x, e.y) <= aura.range) {
+              e.revealedTimer = Math.max(e.revealedTimer, 0.5);
+            }
+          }
+        }
+
+        // 終極技能循環 (Lv.6, 12, 18, 24, 30)
+        const tiers = [6, 12, 18, 24, 30];
+        for (const tier of tiers) {
+          if (lv < tier) continue;
+          h.ultTimers[tier] -= dt;
+          if (h.ultTimers[tier] <= 0 && (enemiesAlive.length > 0 || (h.type === 'commander' && tier === 18))) {
+            triggerHeroUltimate(h, tier, lv, aura, enemiesAlive);
+          }
+        }
+      }
+
+      function triggerHeroUltimate(h, tier, lv, aura, enemiesAlive) {
+        if (h.type === 'commander') {
+          if (tier === 6) {
+            h.ultTimers[6] = 16;
+            state.globalHornTimer = 6.0;
+            sfx.heroUp();
+            state.novaEffects.push({ x: h.x, y: h.y, maxRadius: 420, radius: 20, color: '#facc15', life: 0.6, maxLife: 0.6 });
+            addFloatingText(h.x, h.y - 26, '🎺【聖光號角】全場攻速+35%', '#fde047', 14, true);
+          } else if (tier === 12) {
+            h.ultTimers[12] = 18;
+            state.globalRevealTimer = 8.0;
+            sfx.laser();
+            state.novaEffects.push({ x: h.x, y: h.y, maxRadius: 500, radius: 20, color: '#fef08a', life: 0.6, maxLife: 0.6 });
+            addFloatingText(h.x, h.y - 26, '👁️【真理之眼】全圖反隱+25%易傷', '#fef08a', 14, true);
+          } else if (tier === 18) {
+            h.ultTimers[18] = 28;
+            state.globalCritDmgBuffTimer = 10.0;
+            if (state.lives < state.maxLives) state.lives += 1;
+            sfx.heroUp();
+            addFloatingText(h.x, h.y - 26, '🛡️【不屈壁壘】+1耐久 & +30%爆傷', '#34d399', 14, true);
+            updateUI();
+          } else if (tier === 24) {
+            h.ultTimers[24] = 14;
+            const top5 = [...enemiesAlive].sort((a, b) => b.hp - a.hp).slice(0, 5);
+            const dmg = 260 + lv * 35;
+            sfx.laser();
+            top5.forEach(e => {
+              state.lasers.push({ x1: e.x, y1: 0, x2: e.x, y2: e.y, width: 6, color: '#fde047', life: 0.35, maxLife: 0.35 });
+              damageEnemy(e, dmg, h, { trueDamage: true, isTrue: true });
+            });
+            addFloatingText(h.x, h.y - 26, '✨【神聖審判光環】', '#fde047', 14, true);
+          } else if (tier === 30) {
+            h.ultTimers[30] = 15;
+            sfx.nova();
+            state.novaEffects.push({ x: h.x, y: h.y, maxRadius: 520, radius: 25, color: '#f59e0b', life: 0.7, maxLife: 0.7 });
+            enemiesAlive.forEach(e => damageEnemy(e, 420 + lv * 30, h, { trueDamage: true }));
+            addFloatingText(h.x, h.y - 30, '👑【星界統御者】金色衝擊波!', '#facc15', 15, true);
+          }
+        } else if (h.type === 'archmage') {
+          if (tier === 6) {
+            h.ultTimers[6] = 8;
+            const t = enemiesAlive[0];
+            if (!t) return;
+            sfx.cannon();
+            state.novaEffects.push({ x: t.x, y: t.y, maxRadius: 95, radius: 12, color: '#f97316', life: 0.5, maxLife: 0.5 });
+            enemiesAlive.forEach(e => {
+              if (dist(t.x, t.y, e.x, e.y) <= 95) {
+                damageEnemy(e, 180 + lv * 32, h);
+                e.burnTimer = 4.0;
+                e.burnDps = Math.max(e.burnDps, 25 + lv * 3);
+              }
+            });
+            addFloatingText(t.x, t.y - 22, '☄️【炎爆流星】', '#fb923c', 14, true);
+          } else if (tier === 12) {
+            h.ultTimers[12] = 11;
+            sfx.nova();
+            state.novaEffects.push({ x: h.x, y: h.y, maxRadius: 270, radius: 18, color: '#d946ef', life: 0.55, maxLife: 0.55 });
+            enemiesAlive.forEach(e => {
+              if (dist(h.x, h.y, e.x, e.y) <= 270) damageEnemy(e, 240 + lv * 36, h);
+            });
+            addFloatingText(h.x, h.y - 26, '💥【奧術新星】', '#f0abfc', 14, true);
+          } else if (tier === 18) {
+            h.ultTimers[18] = 15;
+            const t = enemiesAlive[0];
+            if (!t) return;
+            state.vortexes.push({ x: t.x, y: t.y, radius: 115, life: 3.0, maxLife: 3.0, dps: 95 + lv * 14, source: h });
+            addFloatingText(t.x, t.y - 24, '🌀【虛空黑洞】', '#c084fc', 15, true);
+          } else if (tier === 24) {
+            h.ultTimers[24] = 18;
+            state.elementalStormTimer = 4.0;
+            addFloatingText(h.x, h.y - 28, '🌩️【元素風暴】全路徑轟擊!', '#38bdf8', 15, true);
+          } else if (tier === 30) {
+            h.ultTimers[30] = 20;
+            sfx.cannon();
+            enemiesAlive.forEach(e => {
+              const dmg = Math.round(e.maxHp * 0.15 + 650);
+              state.lasers.push({ x1: e.x + randInt(-20, 20), y1: 0, x2: e.x, y2: e.y, width: 4, color: '#e879f9', life: 0.35, maxLife: 0.35 });
+              damageEnemy(e, dmg, h, { trueDamage: true, isTrue: true });
+            });
+            addFloatingText(CANVAS_W / 2, 120, '🌠【末日星辰墜落】全場15%真傷!', '#f0abfc', 18, true);
+          }
+        } else if (h.type === 'alchemist') {
+          if (tier === 6) {
+            h.ultTimers[6] = 11;
+            const victims = [...enemiesAlive].sort((a, b) => b.distanceTraveled - a.distanceTraveled).slice(0, 5);
+            sfx.nova();
+            victims.forEach(v => {
+              spawnParticles(v.x, v.y, '#5eead4', 8);
+              rewindEnemyAlongPath(v, 160 + lv * 6);
+              addFloatingText(v.x, v.y - 12, '⏳時空倒流!', '#5eead4', 11, true);
+            });
+          } else if (tier === 12) {
+            h.ultTimers[12] = 14;
+            const victims = enemiesAlive.slice(0, 3);
+            victims.forEach(v => {
+              v.goldStatueTimer = 4.0;
+              if (v.unstoppableTimer <= 0) v.stunTimer = Math.max(v.stunTimer, v.isBoss ? 1.0 : 2.5);
+              addFloatingText(v.x, v.y - 16, '🗿【點石成金】3倍金幣!', '#fde047', 12, true);
+            });
+          } else if (tier === 18) {
+            h.ultTimers[18] = 20;
+            sfx.nova();
+            enemiesAlive.forEach(e => {
+              if (e.unstoppableTimer <= 0) e.freezeTimer = Math.max(e.freezeTimer, 3.0);
+            });
+            state.novaEffects.push({ x: CANVAS_W / 2, y: CANVAS_H / 2, maxRadius: 520, radius: 20, color: '#2dd4bf', life: 0.65, maxLife: 0.65 });
+            addFloatingText(h.x, h.y - 26, '⏱️【時間靜止】全場凍結3秒!', '#5eead4', 15, true);
+          } else if (tier === 24) {
+            h.ultTimers[24] = 22;
+            const bonus = 150 + state.stage * 15;
+            state.gold += bonus;
+            state.globalDoubleGoldTimer = 10.0;
+            sfx.clear();
+            addFloatingText(h.x, h.y - 26, `🪙【鍊金狂潮】+${bonus}G & 雙倍打錢!`, '#fde047', 15, true);
+            updateUI();
+          } else if (tier === 30) {
+            h.ultTimers[30] = 12;
+            const lead = [...enemiesAlive].sort((a, b) => b.distanceTraveled - a.distanceTraveled)[0];
+            if (!lead) return;
+            state.vortexes.push({ x: lead.x, y: lead.y, radius: 130, life: 5.0, maxLife: 5.0, dps: 120 + lv * 10, source: h, isWarpRift: true });
+            addFloatingText(lead.x, lead.y - 24, '🌌【永恆時空裂隙】', '#2dd4bf', 15, true);
+          }
+        }
+      }
+
+      // ==========================================
+      // 16. 指揮官 3 大主動戰術技能 (熱鍵 1 / 2 / 3)
+      // ==========================================
+      function castTacticalSkill(key) {
+        if (state.gameOver || state.tacticalCd[key] > 0) return;
+
+        if (key === 'orbital') {
+          const alive = state.enemies.filter(e => !e.dead);
+          if (alive.length === 0) { showToast('☄️ 場上尚無敵軍目標！', 'warn'); return; }
+          // 自動鎖定最密集或最強的敵人
+          let best = alive[0];
+          let bestScore = -1;
+          for (const e of alive) {
+            const nearby = alive.filter(o => dist(e.x, e.y, o.x, o.y) <= 110).length;
+            const score = nearby * 2 + (e.isBoss ? 10 : 0);
+            if (score > bestScore) { bestScore = score; best = e; }
+          }
+          state.tacticalCd.orbital = state.tacticalMaxCd.orbital;
+          sfx.cannon();
+          const dmg = Math.round(350 * Math.pow(1.09, state.stage - 1));
+          state.novaEffects.push({ x: best.x, y: best.y, maxRadius: 120, radius: 15, color: '#f43f5e', life: 0.6, maxLife: 0.6 });
+          state.lasers.push({ x1: best.x, y1: 0, x2: best.x, y2: best.y, width: 16, color: '#fb7185', life: 0.4, maxLife: 0.4 });
+          spawnParticles(best.x, best.y, '#fb923c', 30);
+          for (const e of alive) {
+            if (dist(best.x, best.y, e.x, e.y) <= 120) damageEnemy(e, dmg, null, { trueDamage: true, isTrue: true });
+          }
+          showToast(`☄️ 軌道轟炸命中！造成 ${dmg} 真實範圍傷害`, 'boss');
+        } else if (key === 'freeze') {
+          state.tacticalCd.freeze = state.tacticalMaxCd.freeze;
+          sfx.nova();
+          state.novaEffects.push({ x: CANVAS_W / 2, y: CANVAS_H / 2, maxRadius: 550, radius: 20, color: '#22d3ee', life: 0.65, maxLife: 0.65 });
+          for (const e of state.enemies) {
+            if (!e.dead && e.unstoppableTimer <= 0) {
+              e.freezeTimer = Math.max(e.freezeTimer, 3.0);
+              addFloatingText(e.x, e.y - 12, '❄️凍結!', '#67e8f9', 11, true);
+            }
+          }
+          showToast('❄️ 絕對零度啟動！凍結全場敵軍 3 秒', 'info');
+        } else if (key === 'overclock') {
+          state.tacticalCd.overclock = state.tacticalMaxCd.overclock;
+          state.globalOverclockTimer = 6.0;
+          sfx.heroUp();
+          showToast('⚡ 戰術超頻啟動！全場防禦塔攻速 +60% (6秒)', 'gold');
+        }
+        updateUI();
+      }
+
+      // ==========================================
+      // 17. 主遊戲迴圈 Update
+      // ==========================================
+      function updateGame(dt) {
+        if (state.paused || state.gameOver) return;
+
+        // 全局增益與主動技冷卻遞減
+        if (state.globalRevealTimer > 0) state.globalRevealTimer -= dt;
+        if (state.globalHornTimer > 0) state.globalHornTimer -= dt;
+        if (state.globalOverclockTimer > 0) state.globalOverclockTimer -= dt;
+        if (state.globalDoubleGoldTimer > 0) state.globalDoubleGoldTimer -= dt;
+        if (state.globalCritDmgBuffTimer > 0) state.globalCritDmgBuffTimer -= dt;
+
+        for (const k of Object.keys(state.tacticalCd)) {
+          if (state.tacticalCd[k] > 0) state.tacticalCd[k] = Math.max(0, state.tacticalCd[k] - dt);
+        }
+
+        // 元素風暴 (大魔導 Lv.24)
+        if (state.elementalStormTimer > 0) {
+          state.elementalStormTimer -= dt;
+          state.elementalStormTick += dt;
+          if (state.elementalStormTick >= 0.35) {
+            state.elementalStormTick = 0;
+            const alive = state.enemies.filter(e => !e.dead);
+            if (alive.length > 0) {
+              const t = alive[randInt(0, alive.length - 1)];
+              const dmg = 160 + state.heroLevel * 20;
+              state.novaEffects.push({ x: t.x, y: t.y, maxRadius: 70, radius: 8, color: '#38bdf8', life: 0.35, maxLife: 0.35 });
+              damageEnemy(t, dmg, state.hero);
+              if (!t.dead && t.unstoppableTimer <= 0) { t.slowFactor = 0.5; t.slowTimer = 2.0; }
+            }
+          }
+        }
+
+        // 1) 刷怪佇列
+        if (state.waveActive && state.spawnQueue.length > 0) {
+          state.spawnTimer -= dt;
+          if (state.spawnTimer <= 0) {
+            const nextE = state.spawnQueue.shift();
+            spawnEnemy(nextE);
+            state.spawnTimer = nextE.interval;
+            updateUI();
+          }
+        }
+
+        // 2) 防禦塔邏輯
+        for (const tower of state.towers) {
+          if (tower.empTimer > 0) {
+            tower.empTimer -= dt;
+            continue;
+          }
+          const stats = getTowerStats(tower);
+
+          // 啟明真視塔：持續破除範圍內隱形並標記易傷
+          if (tower.type === 'truesight') {
+            for (const e of state.enemies) {
+              if (!e.dead && dist(tower.x, tower.y, e.x, e.y) <= stats.range) {
+                e.revealedTimer = Math.max(e.revealedTimer, 0.5);
+                if (tower.talent4 === 'permreveal') {
+                  e.permRevealed = true;
+                  e.acidArmorShred = Math.max(e.acidArmorShred, 0.30);
+                  e.acidTimer = Math.max(e.acidTimer, 1.0);
+                }
+              }
+            }
+            if (tower.talent8 === 'blindflash') {
+              tower.specialTimer += dt;
+              if (tower.specialTimer >= 6.0) {
+                const inR = state.enemies.filter(e => !e.dead && dist(tower.x, tower.y, e.x, e.y) <= stats.range);
+                if (inR.length > 0) {
+                  tower.specialTimer = 0;
+                  state.novaEffects.push({ x: tower.x, y: tower.y, maxRadius: stats.range, radius: 15, color: '#fde047', life: 0.45, maxLife: 0.45 });
+                  inR.forEach(e => { if (e.unstoppableTimer <= 0) e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.5 : 1.5); });
+                }
+              }
+            }
+          }
+
+          // 虛空聚能塔不主動攻擊
+          if (tower.type === 'vault') continue;
+
+          // 霜凍塔：Lv.4+ 冰霜新星 (12s / 絕對零度 8s)
+          if (tower.type === 'frost' && tower.level >= 4) {
+            const novaCd = tower.talent4 === 'abszero' ? 8.0 : 12.0;
+            tower.specialTimer += dt;
+            if (tower.specialTimer >= novaCd) {
+              const tgts = state.enemies.filter(e => !e.dead && !isEnemyStealthed(e) && dist(tower.x, tower.y, e.x, e.y) <= stats.range);
+              if (tgts.length > 0) {
+                tower.specialTimer = 0;
+                sfx.nova();
+                const fDur = tower.talent4 === 'abszero' ? 3.0 : 2.0;
+                const nDmg = tower.talent4 === 'abszero' ? 90 : 0;
+                state.novaEffects.push({ x: tower.x, y: tower.y, maxRadius: stats.range, radius: 10, color: '#22d3ee', life: 0.5, maxLife: 0.5 });
+                tgts.forEach(e => {
+                  if (e.unstoppableTimer <= 0) e.freezeTimer = Math.max(e.freezeTimer, fDur);
+                  if (nDmg > 0) damageEnemy(e, nDmg, tower);
+                });
+              } else tower.specialTimer = novaCd;
+            }
+            // Lv.8 永凍領域常駐光環
+            if (tower.talent8 === 'permafrost') {
+              tower.permaTick = (tower.permaTick || 0) + dt;
+              for (const e of state.enemies) {
+                if (!e.dead && dist(tower.x, tower.y, e.x, e.y) <= stats.range && e.unstoppableTimer <= 0) {
+                  e.slowFactor = Math.max(e.slowFactor, 0.65);
+                  e.slowTimer = Math.max(e.slowTimer, 0.3);
+                }
+              }
+              if (tower.permaTick >= 1.0) {
+                tower.permaTick -= 1.0;
+                state.enemies.forEach(e => { if (!e.dead && dist(tower.x, tower.y, e.x, e.y) <= stats.range) damageEnemy(e, 35, tower); });
+              }
+            }
+          }
+
+          // 特斯拉電塔 Lv.8 雷暴力場
+          if (tower.type === 'tesla' && tower.talent8 === 'stormfield') {
+            tower.specialTimer += dt;
+            if (tower.specialTimer >= 5.0) {
+              const tgts = state.enemies.filter(e => !e.dead && !isEnemyStealthed(e) && dist(tower.x, tower.y, e.x, e.y) <= stats.range);
+              if (tgts.length > 0) {
+                tower.specialTimer = 0;
+                sfx.lightning();
+                tgts.forEach(e => {
+                  state.lasers.push({ x1: e.x, y1: e.y - 45, x2: e.x, y2: e.y, width: 2.5, color: '#38bdf8', life: 0.25, maxLife: 0.25 });
+                  damageEnemy(e, Math.round(stats.damage * 1.8), tower, { shieldMult: 2.0 });
+                });
+              }
+            }
+          }
+
+          // 攻擊冷卻與射擊
+          if (tower.cooldownTimer > 0) tower.cooldownTimer -= dt;
+          if (tower.cooldownTimer <= 0) {
+            const wantCount = (tower.type === 'starlight' && tower.talent8 === 'gemini') ? 2 : 1;
+            const targets = selectTargetsForTower(tower, stats, wantCount);
+            if (targets.length > 0) {
+              const allInR = selectTargetsForTower(tower, stats, 6);
+              tower.angle = Math.atan2(targets[0].y - tower.y, targets[0].x - tower.x);
+              tower.cooldownTimer = stats.cooldown;
+              tower.attackCount += 1;
+              targets.forEach(tgt => executeTowerAttack(tower, tgt, stats, allInR));
+            }
+          }
+        }
+
+        // 3) 英雄邏輯
+        updateHeroLogic(dt);
+
+        // 4) 投射物移動
+        for (const p of state.projectiles) {
+          if (p.hit) continue;
+          if (p.target && !p.target.dead) { p.tx = p.target.x; p.ty = p.target.y; }
+          const dx = p.tx - p.x;
+          const dy = p.ty - p.y;
+          const d = Math.hypot(dx, dy);
+          const step = p.speed * dt;
+          if (d <= step || d < 6) {
+            p.hit = true;
+            onProjectileImpact(p);
+          } else {
+            p.x += (dx / d) * step;
+            p.y += (dy / d) * step;
+          }
+        }
+        state.projectiles = state.projectiles.filter(p => !p.hit);
+
+        // 5) 燃燒地面 / 酸霧 / 虛空黑洞與裂隙
+        for (const z of state.fireZones) {
+          z.life -= dt;
+          for (const e of state.enemies) {
+            if (!e.dead && dist(z.x, z.y, e.x, e.y) <= z.radius + e.radius * 0.5) {
+              e.burnTimer = 4.0;
+              e.burnDps = Math.max(e.burnDps, z.dps);
+              e.burnVuln = Math.max(e.burnVuln, z.vuln || 0);
+              e.burnSource = z.sourceTower;
+            }
+          }
+        }
+        state.fireZones = state.fireZones.filter(z => z.life > 0);
+
+        for (const az of state.acidZones) {
+          az.life -= dt;
+          for (const e of state.enemies) {
+            if (!e.dead && dist(az.x, az.y, e.x, e.y) <= az.radius + e.radius * 0.5) {
+              e.acidArmorShred = Math.max(e.acidArmorShred, 0.30);
+              e.acidTimer = 1.5;
+              e.acidDps = az.dps;
+            }
+          }
+        }
+        state.acidZones = state.acidZones.filter(az => az.life > 0);
+
+        for (const v of state.vortexes) {
+          v.life -= dt;
+          v.tick = (v.tick || 0) + dt;
+          for (const e of state.enemies) {
+            if (!e.dead && dist(v.x, v.y, e.x, e.y) <= v.radius) {
+              if (e.unstoppableTimer <= 0) {
+                e.slowFactor = Math.max(e.slowFactor, 0.65);
+                e.slowTimer = Math.max(e.slowTimer, 0.4);
+                rewindEnemyAlongPath(e, (v.isWarpRift ? 22 : 18) * dt);
+              }
+              if (v.isWarpRift) {
+                e.acidArmorShred = Math.max(e.acidArmorShred, 0.35);
+                e.acidTimer = Math.max(e.acidTimer, 0.6);
+              }
+            }
+          }
+          if (v.tick >= 0.5) {
+            v.tick -= 0.5;
+            state.enemies.forEach(e => {
+              if (!e.dead && dist(v.x, v.y, e.x, e.y) <= v.radius) damageEnemy(e, v.dps * 0.5, v.source, { trueDamage: true });
+            });
+          }
+        }
+        state.vortexes = state.vortexes.filter(v => v.life > 0);
+
+        // 6) 敵人移動、狀態與魔王主動技能
+        for (const e of state.enemies) {
+          if (e.dead) continue;
+
+          if (e.tempStealthTimer > 0) e.tempStealthTimer -= dt;
+          if (e.revealedTimer > 0) e.revealedTimer -= dt;
+          if (e.vulnTimer > 0) e.vulnTimer -= dt;
+          if (e.bossBuffTimer > 0) e.bossBuffTimer -= dt;
+          if (e.unstoppableTimer > 0) e.unstoppableTimer -= dt;
+          if (e.goldStatueTimer > 0) e.goldStatueTimer -= dt;
+
+          // 魔王主動技能冷卻施放
+          if (e.isBoss && e.bossDef) {
+            e.bossSkillTimer += dt;
+            if (e.bossSkillTimer >= e.bossDef.cd) {
+              e.bossSkillTimer = 0;
+              const skillKey = e.bossDef.skills[e.bossSkillIdx % e.bossDef.skills.length];
+              e.bossSkillIdx += 1;
+              castBossSkill(e, skillKey);
+            }
+          }
+
+          // 治癒祭司
+          if (e.type === 'healer') {
+            e.healTimer -= dt;
+            if (e.healTimer <= 0) {
+              e.healTimer = 3.0;
+              let healed = false;
+              for (const ally of state.enemies) {
+                if (!ally.dead && ally.hp < ally.maxHp && dist(e.x, e.y, ally.x, ally.y) <= 95) {
+                  const eff = Math.max(0.2, 1 - ally.healReduction);
+                  ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.06 * eff);
+                  healed = true;
+                }
+              }
+              if (healed) state.novaEffects.push({ x: e.x, y: e.y, maxRadius: 95, radius: 12, color: '#10b981', life: 0.35, maxLife: 0.35 });
+            }
+          }
+
+          // 燃燒傷
+          if (e.burnTimer > 0) {
+            e.burnTimer -= dt;
+            e.burnTick += dt;
+            if (e.burnTick >= 1.0) {
+              e.burnTick -= 1.0;
+              damageEnemy(e, e.burnDps, e.burnSource);
+              if (e.dead) continue;
+            }
+            if (e.burnTimer <= 0) { e.burnDps = 0; e.burnVuln = 0; }
+          }
+
+          // 蝕骨劇毒 (% Max HP 疊層)
+          if (e.poisonTimer > 0) {
+            e.poisonTimer -= dt;
+            e.poisonTick += dt;
+            if (e.poisonTick >= 1.0) {
+              e.poisonTick -= 1.0;
+              const capDmg = e.isBoss ? e.maxHp * 0.045 : e.maxHp * 0.14;
+              const pdmg = Math.min(capDmg, e.maxHp * e.poisonPct * e.poisonStacks);
+              damageEnemy(e, pdmg, null, { trueDamage: true });
+              if (e.dead) continue;
+            }
+            if (e.poisonTimer <= 0) { e.poisonStacks = 0; e.healReduction = 0; e.poisonArmorMelt = 0; }
+          }
+
+          // 酸霧傷
+          if (e.acidTimer > 0) {
+            e.acidTimer -= dt;
+            e.acidTick += dt;
+            if (e.acidTick >= 1.0) {
+              e.acidTick -= 1.0;
+              damageEnemy(e, e.acidDps || 14, state.hero);
+              if (e.dead) continue;
+            }
+            if (e.acidTimer <= 0) e.acidArmorShred = 0;
+          }
+
+          if (e.slowTimer > 0) { e.slowTimer -= dt; if (e.slowTimer <= 0) e.slowFactor = 0; }
+          if (e.freezeTimer > 0) e.freezeTimer -= dt;
+          if (e.stunTimer > 0) e.stunTimer -= dt;
+
+          const effSlow = e.unstoppableTimer > 0 ? 0 : Math.min(e.maxSlowCap, e.slowFactor);
+          const buffSpd = e.bossBuffTimer > 0 ? 1.4 : 1.0;
+          let spd = e.baseSpeed * buffSpd * (1 - effSlow);
+          if ((e.freezeTimer > 0 || e.stunTimer > 0) && e.unstoppableTimer <= 0) spd = 0;
+
+          if (spd > 0 && e.wpIndex < WAYPOINTS.length) {
+            const wp = WAYPOINTS[e.wpIndex];
+            const dx = wp.x - e.x;
+            const dy = wp.y - e.y;
+            const d = Math.hypot(dx, dy);
+            const mv = spd * dt;
+            if (d <= mv) {
+              e.x = wp.x; e.y = wp.y; e.distanceTraveled += d; e.wpIndex += 1;
+            } else {
+              e.x += (dx / d) * mv; e.y += (dy / d) * mv; e.distanceTraveled += mv;
+            }
+            if (e.wpIndex >= WAYPOINTS.length) {
+              e.dead = true;
+              const loss = e.isBoss ? 3 : 1;
+              state.lives = Math.max(0, state.lives - loss);
+              sfx.leak();
+              addFloatingText(CANVAS_W - 45, WAYPOINTS[WAYPOINTS.length - 1].y, `-${loss} ❤️`, '#f43f5e', 17, true);
+              if (state.lives <= 0) triggerEndgame(false);
+              updateUI();
+            }
+          }
+        }
+        state.enemies = state.enemies.filter(e => !e.dead);
+
+        // 7) 波次與關卡結算 + 虛空聚能塔產金
+        if (state.waveActive && state.spawnQueue.length === 0 && state.enemies.length === 0 && !state.gameOver) {
+          state.waveActive = false;
+
+          // 虛空聚能塔波次產金與複利利息
+          let vaultTotal = 0;
+          for (const t of state.towers) {
+            if (t.type === 'vault') {
+              const st = getTowerStats(t);
+              let g = st.waveGold;
+              if (t.talent4 === 'interest') g += Math.min(300, Math.round(state.gold * 0.05));
+              vaultTotal += g;
+              addFloatingText(t.x, t.y - 16, `+${g}G`, '#f0abfc', 13, true);
+            }
+          }
+          if (vaultTotal > 0) state.gold += vaultTotal;
+
+          if (state.waveInStage >= state.wavesPerStage) {
+            const clearBonus = 100 + (state.stage - 1) * 10;
+            state.gold += clearBonus;
+            sfx.clear();
+            if (state.stage >= MAX_STAGE) {
+              triggerEndgame(true);
+              return;
+            }
+            showToast(`🎉 第 ${state.stage} 關通關！獎金 +${clearBonus} G${vaultTotal > 0 ? ` (聚能塔+${vaultTotal}G)` : ''}`, 'gold');
+            state.stage += 1;
+            state.waveInStage = 0;
+          } else {
+            showToast(`✅ 第 ${state.stage}-${state.waveInStage} 波清空！${vaultTotal > 0 ? `聚能塔收益 +${vaultTotal} G` : ''}`, 'info');
+          }
+          updateUI();
+
+          if (state.autoWave && !state.gameOver) {
+            setTimeout(() => { if (!state.waveActive && !state.gameOver && !state.paused) startNextWave(); }, 600);
+          }
+        }
+
+        // 8) 特效生命遞減
+        state.lasers.forEach(l => l.life -= dt);
+        state.lasers = state.lasers.filter(l => l.life > 0);
+        state.lightningArcs.forEach(l => l.life -= dt);
+        state.lightningArcs = state.lightningArcs.filter(l => l.life > 0);
+        state.afterimages.forEach(a => a.life -= dt);
+        state.afterimages = state.afterimages.filter(a => a.life > 0);
+        state.novaEffects.forEach(n => { n.life -= dt; n.radius = n.maxRadius * (1 - n.life / n.maxLife); });
+        state.novaEffects = state.novaEffects.filter(n => n.life > 0);
+        state.particles.forEach(pt => { pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vx *= 0.93; pt.vy *= 0.93; });
+        state.particles = state.particles.filter(pt => pt.life > 0);
+        state.floatingTexts.forEach(ft => { ft.life -= dt; ft.y += ft.vy * dt; });
+        state.floatingTexts = state.floatingTexts.filter(ft => ft.life > 0);
+
+        updateBossBar();
+        updateTacticalButtons();
+      }
+
+      // ==========================================
+      // 18. Canvas 繪製
+      // ==========================================
+      function drawGame(timeSec) {
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+        // 1) 地圖格線
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const x = c * TILE, y = r * TILE;
+            if (pathGrid[r][c]) {
+              ctx.fillStyle = '#172033';
+              ctx.fillRect(x, y, TILE, TILE);
+            } else {
+              ctx.fillStyle = (r + c) % 2 === 0 ? '#090f1f' : '#0c1529';
+              ctx.fillRect(x, y, TILE, TILE);
+              if (state.buildMode && canBuildAt(c, r)) {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+                ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x + 3.5, y + 3.5, TILE - 7, TILE - 7);
+              }
+            }
+          }
+        }
+
+        // 2) 發光路徑與流動虛線
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(WAYPOINTS[0].x, WAYPOINTS[0].y);
+        for (let i = 1; i < WAYPOINTS.length; i++) ctx.lineTo(WAYPOINTS[i].x, WAYPOINTS[i].y);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 44;
+        ctx.stroke();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 36;
+        ctx.stroke();
+        ctx.setLineDash([10, 14]);
+        ctx.lineDashOffset = -timeSec * 28;
+        ctx.strokeStyle = 'rgba(99, 102, 241, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+
+        drawPortal(24, WAYPOINTS[0].y, '#f43f5e', '入口');
+        drawPortal(CANVAS_W - 24, WAYPOINTS[WAYPOINTS.length - 1].y, '#38bdf8', '核心');
+
+        // 3) 地面特效（燃燒、酸霧、黑洞）
+        for (const z of state.fireZones) {
+          const alpha = Math.min(1, z.life / 0.8);
+          const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.radius);
+          grad.addColorStop(0, `rgba(254, 215, 170, ${0.55 * alpha})`);
+          grad.addColorStop(0.55, `rgba(249, 115, 22, ${0.42 * alpha})`);
+          grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const az of state.acidZones) {
+          const alpha = Math.min(1, az.life / 0.8);
+          ctx.fillStyle = `rgba(20, 184, 166, ${0.26 * alpha})`;
+          ctx.beginPath();
+          ctx.arc(az.x, az.y, az.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const v of state.vortexes) {
+          ctx.save();
+          ctx.translate(v.x, v.y);
+          ctx.rotate(timeSec * 4);
+          const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, v.radius);
+          grad.addColorStop(0, v.isWarpRift ? 'rgba(45, 212, 191, 0.7)' : 'rgba(168, 85, 247, 0.75)');
+          grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, v.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = v.isWarpRift ? '#5eead4' : '#e879f9';
+          ctx.setLineDash([8, 6]);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4) 衝擊波與真視偵測圈
+        for (const t of state.towers) {
+          if (t.type === 'truesight' && t.empTimer <= 0) {
+            const st = getTowerStats(t);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, st.range, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.045)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.22)';
+            ctx.setLineDash([4, 6]);
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        for (const n of state.novaEffects) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+          ctx.strokeStyle = n.color || '#67e8f9';
+          ctx.globalAlpha = n.life / n.maxLife;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5) 英雄光環
+        if (state.hero) {
+          const aura = getHeroAuraStats();
+          const hDef = HERO_DEFS[state.hero.type];
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(state.hero.x, state.hero.y, aura.range, 0, Math.PI * 2);
+          ctx.fillStyle = hDef.color + '14';
+          ctx.fill();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = hDef.accent + '66';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 6) 防禦塔與英雄
+        for (const tower of state.towers) drawTower(tower, timeSec);
+        if (state.hero) drawHero(state.hero, timeSec);
+
+        // 7) 選取圈與建造預覽
+        if (state.selectedEntity) {
+          const ent = state.selectedEntity;
+          if (ent.kind === 'tower') {
+            drawRangeCircle(ent.x, ent.y, getTowerStats(ent).range, TOWER_DEFS[ent.type].accent);
+          } else if (ent.kind === 'hero') {
+            drawRangeCircle(ent.x, ent.y, getHeroAuraStats().range, HERO_DEFS[ent.type].accent);
+          }
+        }
+
+        if (state.buildMode && state.hoverTile) {
+          const { c, r } = state.hoverTile;
+          const valid = canBuildAt(c, r);
+          const cx = c * TILE + TILE / 2, cy = r * TILE + TILE / 2;
+          let rad = 155, col = '#38bdf8';
+          if (state.buildMode.startsWith('hero:')) {
+            rad = 145 + state.heroLevel * 5;
+            col = HERO_DEFS[state.buildMode.split(':')[1]].accent;
+          } else {
+            rad = TOWER_DEFS[state.buildMode].ranges[0];
+            col = TOWER_DEFS[state.buildMode].accent;
+          }
+          ctx.fillStyle = valid ? 'rgba(56, 189, 248, 0.25)' : 'rgba(244, 63, 94, 0.35)';
+          ctx.fillRect(c * TILE + 2, r * TILE + 2, TILE - 4, TILE - 4);
+          drawRangeCircle(cx, cy, rad, valid ? col : '#f43f5e');
+        }
+
+        // 8) 瞬移殘影與敵人
+        for (const af of state.afterimages) {
+          ctx.save();
+          ctx.globalAlpha = (af.life / af.maxLife) * 0.5;
+          ctx.fillStyle = af.color;
+          ctx.beginPath();
+          ctx.arc(af.x, af.y, af.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        for (const e of state.enemies) drawEnemy(e, timeSec);
+
+        // 9) 投射物、雷射與閃電
+        for (const p of state.projectiles) {
+          ctx.fillStyle = p.type === 'archer' ? '#6ee7b7' : p.type === 'cannon' ? '#fb923c' : p.type === 'venom' ? '#a3e635' : '#67e8f9';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.type === 'cannon' ? 5.5 : 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const l of state.lasers) {
+          ctx.save();
+          ctx.globalAlpha = l.life / l.maxLife;
+          ctx.strokeStyle = l.color;
+          ctx.lineWidth = l.width;
+          ctx.beginPath();
+          ctx.moveTo(l.x1, l.y1);
+          ctx.lineTo(l.x2, l.y2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = l.width * 0.35;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const la of state.lightningArcs) {
+          ctx.save();
+          ctx.globalAlpha = la.life / la.maxLife;
+          ctx.strokeStyle = la.color || '#38bdf8';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          la.points.forEach((pt, idx) => {
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x + randInt(-5, 5), pt.y + randInt(-5, 5));
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 10) 粒子與飄浮文字
+        for (const pt of state.particles) {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        for (const ft of state.floatingTexts) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, ft.life / (ft.maxLife * 0.55));
+          ctx.font = `${ft.bold ? '800' : '600'} ${ft.size}px Inter, "Noto Sans TC", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+      }
+
+      function drawPortal(x, y, color, label) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.22;
+        ctx.beginPath();
+        ctx.arc(x, y, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = '700 11px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x, y);
+        ctx.restore();
+      }
+
+      function drawRangeCircle(x, y, r, color) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = color + '16';
+        ctx.fill();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = color + 'aa';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawTower(tower, timeSec) {
+        const def = TOWER_DEFS[tower.type];
+        const isSel = state.selectedEntity && state.selectedEntity.id === tower.id;
+
+        ctx.save();
+        ctx.translate(tower.x, tower.y);
+
+        // 底座
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = isSel ? '#ffffff' : (tower.talent8 ? '#facc15' : (tower.talent4 ? def.accent : def.color));
+        ctx.lineWidth = isSel ? 3 : (tower.talent4 ? 2.3 : 1.8);
+        ctx.beginPath();
+        ctx.roundRect(-21, -21, 42, 42, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // 塔主體圖示
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.icon, 0, -2);
+
+        // 等級牌
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.beginPath();
+        ctx.roundRect(-14, 10, 28, 12, 4);
+        ctx.fill();
+        ctx.fillStyle = tower.level === 8 ? '#fde047' : '#e2e8f0';
+        ctx.font = '800 9px Inter, sans-serif';
+        ctx.fillText(`Lv.${tower.level}`, 0, 16);
+
+        // 待選天賦驚嘆號
+        if ((tower.level >= 4 && !tower.talent4) || (tower.level >= 8 && !tower.talent8)) {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(16, -16, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '900 9px sans-serif';
+          ctx.fillText('!', 16, -16);
+        }
+
+        // EMP 癱瘓狀態覆蓋
+        if (tower.empTimer > 0) {
+          ctx.fillStyle = 'rgba(99, 102, 241, 0.45)';
+          ctx.beginPath();
+          ctx.roundRect(-21, -21, 42, 42, 10);
+          ctx.fill();
+          ctx.fillStyle = '#e0e7ff';
+          ctx.font = '800 10px sans-serif';
+          ctx.fillText('⚡EMP', 0, -13);
+        }
+        ctx.restore();
+      }
+
+      function drawHero(hero, timeSec) {
+        const def = HERO_DEFS[hero.type];
+        const isSel = state.selectedEntity && state.selectedEntity.id === hero.id;
+        ctx.save();
+        ctx.translate(hero.x, hero.y);
+
+        ctx.rotate(timeSec * 0.7);
+        ctx.strokeStyle = isSel ? '#ffffff' : def.accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i;
+          const px = Math.cos(a) * 23, py = Math.sin(a) * 23;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fill();
+        ctx.stroke();
+        ctx.rotate(-timeSec * 0.7);
+
+        ctx.font = '21px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.icon, 0, -2);
+
+        ctx.fillStyle = '#581c87';
+        ctx.beginPath();
+        ctx.roundRect(-19, 12, 38, 13, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#fdf4ff';
+        ctx.font = '800 9px Inter, sans-serif';
+        ctx.fillText(`Lv.${state.heroLevel}`, 0, 18.5);
+        ctx.restore();
+      }
+
+      function drawEnemy(e, timeSec) {
+        const stealthed = isEnemyStealthed(e);
+        ctx.save();
+        ctx.translate(e.x, e.y);
+
+        // 隱形半透明閃爍效果
+        if (stealthed) {
+          ctx.globalAlpha = 0.28 + Math.sin(timeSec * 10) * 0.1;
+        }
+
+        // 本體
+        ctx.fillStyle = e.goldStatueTimer > 0 ? '#facc15' : (e.slowTimer > 0 ? '#38bdf8' : e.color);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (e.isBoss) {
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+          ctx.font = '18px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('👑', 0, 1);
+        } else {
+          ctx.strokeStyle = stealthed ? '#e879f9' : 'rgba(255,255,255,0.45)';
+          ctx.lineWidth = stealthed ? 2 : 1.3;
+          ctx.stroke();
+        }
+
+        // 若被真視塔現形，顯示眼睛圖示
+        if ((e.innateStealth || e.tempStealthTimer > 0) && !stealthed) {
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('👁️', 0, -e.radius - 14);
+        }
+
+        // 護盾光環
+        if (e.shield > 0) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius + 4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 狀態環（燃燒 / 中毒 / 抵抗減速）
+        if (e.burnTimer > 0) {
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius + 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (e.poisonStacks > 0) {
+          ctx.strokeStyle = '#84cc16';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius + 5.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (e.freezeTimer > 0 || e.stunTimer > 0) {
+          ctx.fillStyle = e.freezeTimer > 0 ? 'rgba(103, 232, 249, 0.55)' : 'rgba(250, 204, 21, 0.45)';
+          ctx.beginPath();
+          ctx.roundRect(-e.radius - 2, -e.radius - 2, (e.radius + 2) * 2, (e.radius + 2) * 2, 5);
+          ctx.fill();
+        }
+
+        // 血條與護盾條
+        ctx.globalAlpha = stealthed ? 0.35 : 1;
+        const barW = e.isBoss ? 54 : 26;
+        const barH = e.isBoss ? 5 : 4;
+        const hpRatio = Math.max(0, e.hp / e.maxHp);
+        ctx.fillStyle = 'rgba(0,0,0,0.82)';
+        ctx.fillRect(-barW / 2, -e.radius - 10, barW, barH);
+        ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#eab308' : '#ef4444';
+        ctx.fillRect(-barW / 2, -e.radius - 10, barW * hpRatio, barH);
+        if (e.shield > 0) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(-barW / 2, -e.radius - 13, barW * Math.min(1, e.shield / e.maxHp), 2.5);
+        }
+
+        ctx.restore();
+      }
+
+      // ==========================================
+      // 19. UI 同步更新 (HUD / Boss / Tech / Inspector)
+      // ==========================================
+      function updateBossBar() {
+        const boss = state.enemies.find(e => e.isBoss && !e.dead);
+        const box = document.getElementById('boss-bar-container');
+        if (!boss) { box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        document.getElementById('boss-name').textContent = `Lv.${state.stage} ${boss.name}`;
+        document.getElementById('boss-skill-tag').textContent = `【${boss.bossDef.skillName}】`;
+        document.getElementById('boss-hp-text').textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+        document.getElementById('boss-hp-fill').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+        document.getElementById('boss-shield-fill').style.width = `${Math.min(100, (boss.shield / boss.maxHp) * 100)}%`;
+        document.getElementById('boss-shield-text').textContent = boss.shield > 0 ? `🛡️ 護盾：${Math.ceil(boss.shield)}` : '';
+        document.getElementById('boss-cd-fill').style.width = `${Math.min(100, (boss.bossSkillTimer / boss.bossDef.cd) * 100)}%`;
+      }
+
+      function updateTacticalButtons() {
+        ['orbital', 'freeze', 'overclock'].forEach(k => {
+          const btn = document.getElementById(`skill-${k}`);
+          const cdEl = document.getElementById(`cd-${k}`);
+          const rem = state.tacticalCd[k];
+          btn.disabled = rem > 0 || state.gameOver;
+          cdEl.textContent = rem > 0 ? `${Math.ceil(rem)}s` : '就緒';
+        });
+      }
+
+      function renderTechPanel() {
+        const list = document.getElementById('tech-list');
+        list.innerHTML = '';
+        TECH_DEFS.forEach(td => {
+          const lv = state.tech[td.key];
+          const cost = td.baseCost + lv * td.costStep;
+          const isMax = lv >= td.maxLv || (td.key === 'repair' && state.lives >= state.maxLives);
+          const btn = document.createElement('button');
+          btn.className = 'game-btn w-full p-2 rounded-xl bg-slate-800/85 border border-slate-700 hover:border-sky-400 text-left flex items-center justify-between gap-2';
+          btn.disabled = isMax || state.gold < cost;
+          btn.innerHTML = `
+            <div>
+              <div class="text-xs font-bold text-white">${td.name} <span class="text-[10px] text-sky-300">Lv.${lv}${td.maxLv < 50 ? '/' + td.maxLv : ''}</span></div>
+              <div class="text-[10px] text-slate-400">${td.desc}</div>
+            </div>
+            <span class="px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold text-xs border border-amber-500/30">${isMax ? 'MAX' : cost + 'G'}</span>
+          `;
+          btn.onclick = () => {
+            if (state.gold < cost || isMax) return;
+            state.gold -= cost;
+            state.tech[td.key] += 1;
+            if (td.key === 'repair') state.lives = Math.min(state.maxLives, state.lives + 1);
+            sfx.upgrade();
+            showToast(`🧪 科技研發成功：${td.name} Lv.${state.tech[td.key]}`, 'info');
+            updateUI();
+          };
+          list.appendChild(btn);
+        });
+      }
+
+      function updateUI() {
+        document.getElementById('hud-stage').textContent = state.stage;
+        document.getElementById('hud-boss-badge').classList.toggle('hidden', !isBossStage(state.stage));
+        document.getElementById('hud-gold').textContent = state.gold;
+        document.getElementById('hud-lives').textContent = state.lives;
+        document.getElementById('hud-max-lives').textContent = state.maxLives;
+        document.getElementById('hud-remaining').textContent = state.spawnQueue.length + state.enemies.length;
+        document.getElementById('preview-text').textContent = getUpcomingWaveInfo();
+
+        const waveEl = document.getElementById('hud-wave');
+        if (isBossStage(state.stage) && state.waveInStage === state.wavesPerStage) {
+          waveEl.textContent = '👑 魔王波';
+          waveEl.className = 'text-xs sm:text-sm font-extrabold text-rose-400';
+        } else {
+          waveEl.textContent = `${state.waveInStage} / ${state.wavesPerStage}`;
+          waveEl.className = 'text-xs sm:text-sm font-bold text-sky-300';
+        }
+
+        // 英雄狀態列
+        if (state.hero) {
+          const hDef = HERO_DEFS[state.hero.type];
+          document.getElementById('hud-hero-icon').textContent = hDef.icon;
+          document.getElementById('hud-hero-name').textContent = hDef.name;
+          document.getElementById('hud-hero-lv').textContent = state.heroLevel >= 30 ? 'Lv.30 MAX' : `Lv.${state.heroLevel}`;
+          const pct = state.heroLevel >= 30 ? 100 : Math.min(100, (state.heroXp / getHeroXpNeeded(state.heroLevel)) * 100);
+          document.getElementById('hud-hero-xp-bar').style.width = `${pct}%`;
+        } else {
+          document.getElementById('hud-hero-icon').textContent = '👑';
+          document.getElementById('hud-hero-name').textContent = '英雄祭壇';
+          document.getElementById('hud-hero-lv').textContent = '未召喚';
+          document.getElementById('hud-hero-xp-bar').style.width = '0%';
+        }
+
+        // 開始按鈕
+        const btnStart = document.getElementById('btn-start-wave');
+        const btnStartText = document.getElementById('btn-start-wave-text');
+        btnStart.disabled = state.waveActive || state.gameOver;
+        if (state.waveActive) {
+          btnStartText.textContent = `第 ${state.stage}-${state.waveInStage} 波交戰中`;
+        } else {
+          const nw = state.waveInStage + 1;
+          btnStartText.textContent = (isBossStage(state.stage) && nw === state.wavesPerStage)
+            ? `挑戰第 ${state.stage} 關魔王！`
+            : `開始第 ${state.stage}-${nw} 波`;
+        }
+
+        // 卡片選中狀態
+        document.querySelectorAll('.tower-card').forEach(card => {
+          const tKey = card.getAttribute('data-tower');
+          const hKey = card.getAttribute('data-hero');
+          if (tKey) card.classList.toggle('selected', state.buildMode === tKey);
+          if (hKey) card.classList.toggle('selected', state.buildMode === `hero:${hKey}`);
+        });
+        document.getElementById('btn-cancel-build').classList.toggle('hidden', !state.buildMode);
+
+        renderTechPanel();
+        updateTacticalButtons();
+        updateInspector();
+      }
+
+      function updateInspector() {
+        const emptyEl = document.getElementById('inspector-empty');
+        const contentEl = document.getElementById('inspector-content');
+        const prioRow = document.getElementById('target-priority-row');
+        const talentSec = document.getElementById('talent-section');
+        const towerActs = document.getElementById('tower-actions');
+        const heroActs = document.getElementById('hero-actions');
+
+        if (!state.selectedEntity) {
+          emptyEl.classList.remove('hidden');
+          contentEl.classList.add('hidden');
+          contentEl.classList.remove('flex');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+        contentEl.classList.add('flex');
+
+        if (state.selectedEntity.kind === 'hero') {
+          const h = state.selectedEntity;
+          const hDef = HERO_DEFS[h.type];
+          const aura = getHeroAuraStats();
+          const lv = state.heroLevel;
+
+          prioRow.classList.add('hidden');
+          talentSec.classList.add('hidden');
+          towerActs.classList.add('hidden');
+          heroActs.classList.remove('hidden');
+          heroActs.classList.add('flex');
+
+          document.getElementById('insp-icon').textContent = hDef.icon;
+          document.getElementById('insp-name').textContent = hDef.name;
+          document.getElementById('insp-level').textContent = lv >= 30 ? 'Lv.30 MAX' : `Lv.${lv}/30`;
+          document.getElementById('insp-sub').textContent = lv >= 30
+            ? '已達終極滿級！'
+            : `經驗：${state.heroXp} / ${getHeroXpNeeded(lv)} XP`;
+
+          document.getElementById('insp-stat1-label').textContent = '英雄定位';
+          document.getElementById('insp-stat1-val').textContent = hDef.role;
+          document.getElementById('insp-stat2-label').textContent = '光環半徑';
+          document.getElementById('insp-stat2-val').textContent = `${aura.range} px`;
+          document.getElementById('insp-stat3-label').textContent = '已解鎖大招';
+          document.getElementById('insp-stat3-val').textContent = `${Math.floor(lv / 6)} / 5 個`;
+          document.getElementById('insp-stat4-label').textContent = '光環效果';
+          document.getElementById('insp-stat4-val').textContent = h.type === 'commander'
+            ? `+${Math.round(aura.dmgBonus * 100)}%攻/+${Math.round(aura.spdBonus * 100)}%速`
+            : h.type === 'alchemist' ? `+${Math.round(aura.goldBonus * 100)}% 金幣` : `飛彈 ${35 + lv * 22} 傷`;
+
+          // 列出 5 大終極技能解鎖狀態
+          document.getElementById('insp-skill-box').innerHTML = hDef.ultimates.map(u => {
+            const unlocked = lv >= u.lv;
+            return `<div class="${unlocked ? 'text-amber-200' : 'text-slate-500'}">${unlocked ? '✅' : '🔒'} <b>Lv.${u.lv}【${u.name}】</b>：${u.desc}</div>`;
+          }).join('');
+
+          const trainCost = 100 + lv * 35;
+          const btnTrain = document.getElementById('btn-hero-train');
+          btnTrain.disabled = lv >= 30 || state.gold < trainCost;
+          document.getElementById('btn-hero-train-cost').textContent = lv >= 30 ? 'MAX' : `${trainCost} G`;
+          return;
+        }
+
+        // 一般防禦塔檢視
+        const t = state.selectedEntity;
+        const def = TOWER_DEFS[t.type];
+        const st = getTowerStats(t);
+
+        heroActs.classList.add('hidden');
+        heroActs.classList.remove('flex');
+        towerActs.classList.remove('hidden');
+
+        // 聚能塔以外顯示目標優先級
+        if (t.type !== 'vault') {
+          prioRow.classList.remove('hidden');
+          prioRow.classList.add('flex');
+          document.querySelectorAll('.prio-btn').forEach(b => {
+            const active = b.getAttribute('data-prio') === t.targetPriority;
+            b.className = `prio-btn px-1.5 py-0.5 rounded text-[10px] font-bold ${active ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-300'}`;
+          });
+        } else {
+          prioRow.classList.add('hidden');
+        }
+
+        document.getElementById('insp-icon').textContent = def.icon;
+        document.getElementById('insp-name').textContent = def.name;
+        document.getElementById('insp-level').textContent = `Lv.${t.level}${t.level === 8 ? ' MAX' : ''}`;
+        document.getElementById('insp-sub').textContent = `累計擊殺：${t.kills}`;
+
+        if (t.type === 'vault') {
+          document.getElementById('insp-stat1-label').textContent = '每波產金';
+          document.getElementById('insp-stat1-val').textContent = `+${st.waveGold} G`;
+          document.getElementById('insp-stat2-label').textContent = '攻速光環';
+          document.getElementById('insp-stat2-val').textContent = `+${Math.round(st.auraSpd * 100)}%`;
+          document.getElementById('insp-stat3-label').textContent = '攻擊光環';
+          document.getElementById('insp-stat3-val').textContent = `+${Math.round(st.auraDmg * 100)}%`;
+          document.getElementById('insp-stat4-label').textContent = '光環半徑';
+          document.getElementById('insp-stat4-val').textContent = `${st.range} px`;
+        } else {
+          document.getElementById('insp-stat1-label').textContent = '攻擊力';
+          document.getElementById('insp-stat1-val').textContent = st.damage;
+          document.getElementById('insp-stat2-label').textContent = '攻擊間隔';
+          document.getElementById('insp-stat2-val').textContent = `${st.cooldown}s`;
+          document.getElementById('insp-stat3-label').textContent = '攻擊射程';
+          document.getElementById('insp-stat3-val').textContent = `${st.range} px`;
+
+          if (t.type === 'archer') {
+            document.getElementById('insp-stat4-label').textContent = '爆擊 / 倍率';
+            document.getElementById('insp-stat4-val').textContent = `${Math.round(st.critChance * 100)}% (${Math.round(st.critMult * 100)}%)`;
+          } else if (t.type === 'cannon') {
+            document.getElementById('insp-stat4-label').textContent = '濺射半徑';
+            document.getElementById('insp-stat4-val').textContent = `${st.splashRadius} px`;
+          } else if (t.type === 'frost') {
+            document.getElementById('insp-stat4-label').textContent = '減速效果';
+            document.getElementById('insp-stat4-val').textContent = `-${Math.round(st.slowAmount * 100)}%`;
+          } else if (t.type === 'truesight') {
+            document.getElementById('insp-stat4-label').textContent = '真視易傷';
+            document.getElementById('insp-stat4-val').textContent = `+${Math.round(st.vulnBonus * 100)}% 傷害`;
+          } else if (t.type === 'venom') {
+            document.getElementById('insp-stat4-label').textContent = '每層劇毒';
+            document.getElementById('insp-stat4-val').textContent = `${(st.poisonPct * 100).toFixed(1)}% MaxHP/s`;
+          } else if (t.type === 'tesla') {
+            document.getElementById('insp-stat4-label').textContent = '連鎖目標';
+            document.getElementById('insp-stat4-val').textContent = `${st.chains} 目標 (2x破盾)`;
+          } else if (t.type === 'starlight') {
+            document.getElementById('insp-stat4-label').textContent = '攻擊類型';
+            document.getElementById('insp-stat4-val').textContent = '100% 真實傷害';
+          }
+        }
+
+        // 天賦二選一判斷
+        let pendingTier = null;
+        if (t.level >= 4 && !t.talent4) pendingTier = 4;
+        else if (t.level >= 8 && !t.talent8) pendingTier = 8;
+
+        if (pendingTier) {
+          talentSec.classList.remove('hidden');
+          talentSec.classList.add('flex', 'talent-ready');
+          const td = def.talents[pendingTier];
+          document.getElementById('talent-tier-title').textContent = pendingTier === 4 ? '🌟 Lv.4 一轉天賦抉擇' : '🔥 Lv.8 終極天賦抉擇';
+          document.getElementById('talent-A-name').textContent = `【${td.A.name}】`;
+          document.getElementById('talent-A-desc').textContent = td.A.desc;
+          document.getElementById('talent-B-name').textContent = `【${td.B.name}】`;
+          document.getElementById('talent-B-desc').textContent = td.B.desc;
+          talentSec.dataset.pendingTier = pendingTier;
+        } else {
+          talentSec.classList.add('hidden');
+          talentSec.classList.remove('flex', 'talent-ready');
+        }
+
+        const activeT = [];
+        if (t.talent4) {
+          const o = Object.values(def.talents[4]).find(x => x.id === t.talent4);
+          if (o) activeT.push(`★ Lv.4【${o.name}】：${o.desc}`);
+        }
+        if (t.talent8) {
+          const o = Object.values(def.talents[8]).find(x => x.id === t.talent8);
+          if (o) activeT.push(`★★ Lv.8【${o.name}】：${o.desc}`);
+        }
+        document.getElementById('insp-skill-box').innerHTML = activeT.length > 0
+          ? activeT.join('<br>')
+          : `升至 <b>Lv.4</b> 與 <b>Lv.8</b> 時可解鎖雙分支天賦樹。`;
+
+        const btnUp = document.getElementById('btn-upgrade');
+        if (t.level >= 8) {
+          btnUp.disabled = true;
+          document.getElementById('btn-upgrade-title').textContent = '⭐ 已達滿級';
+          document.getElementById('btn-upgrade-cost').textContent = 'Lv.8 MAX';
+        } else {
+          btnUp.disabled = state.gold < st.upgradeCost;
+          document.getElementById('btn-upgrade-title').textContent = `⬆️ 升級至 Lv.${t.level + 1}`;
+          document.getElementById('btn-upgrade-cost').textContent = `${st.upgradeCost} G`;
+        }
+        document.getElementById('btn-sell-val').textContent = `+${Math.round(t.totalInvested * 0.7)} G`;
+      }
+
+      // ==========================================
+      // 20. 流程操作與事件監聽
+      // ==========================================
+      function startNextWave() {
+        if (state.gameOver || state.waveActive) return;
+        state.waveInStage += 1;
+        state.waveActive = true;
+        state.spawnQueue = generateWaveEnemies(state.stage, state.waveInStage);
+        state.spawnTimer = 0.15;
+
+        if (isBossStage(state.stage) && state.waveInStage === state.wavesPerStage) {
+          const bDef = BOSS_DEFS[state.stage] || BOSS_DEFS[100];
+          showBossBanner(bDef, state.stage);
+          sfx.bossSkill();
+        } else {
+          showToast(`⚔️ 第 ${state.stage}-${state.waveInStage} 波來襲（${state.spawnQueue.length} 敵）`, 'info');
+        }
+        updateUI();
+      }
+
+      function skipToNextStage() {
+        if (state.gameOver || state.stage >= MAX_STAGE) return;
+        state.spawnQueue = [];
+        state.enemies = [];
+        state.projectiles = [];
+        state.waveActive = false;
+        state.waveInStage = 0;
+
+        const bonus = 100 + state.stage * 35;
+        state.gold += bonus;
+        grantHeroXp(80 + state.stage * 22);
+        state.stage += 1;
+        sfx.clear();
+
+        if (isBossStage(state.stage)) {
+          showToast(`⏩ 已跳至【第 ${state.stage} 關・魔王關】！獲得 +${bonus}G 與英雄經驗`, 'boss');
+        } else {
+          showToast(`⏩ 已跳至第 ${state.stage} 關！獲得 +${bonus}G 與英雄經驗`, 'gold');
+        }
+        updateUI();
+      }
+
+      function triggerEndgame(victory) {
+        state.gameOver = true;
+        document.getElementById('end-icon').textContent = victory ? '🏆' : '💥';
+        document.getElementById('end-title').textContent = victory ? '百關制霸！星界傳奇！' : '防線失守！';
+        document.getElementById('end-title').className = `text-2xl font-black mb-1.5 ${victory ? 'text-amber-400' : 'text-rose-400'}`;
+        document.getElementById('end-desc').textContent = victory
+          ? '你已擊敗終焉滅世星神，完成 100 關終極遠征！'
+          : '星界核心已被摧毀，調整真視塔、天賦與英雄配置再戰！';
+        document.getElementById('end-stage').textContent = victory ? '第 100 關 通關' : `第 ${state.stage} 關 (${state.waveInStage}波)`;
+        document.getElementById('end-kills').textContent = `${state.totalKills} 隻`;
+        document.getElementById('end-hero-lv').textContent = state.hero ? `Lv.${state.heroLevel}` : '未召喚';
+        document.getElementById('endgame-modal').classList.remove('hidden');
+      }
+
+      function resetGame() {
+        state.stage = 1;
+        state.waveInStage = 0;
+        state.waveActive = false;
+        state.autoWave = false;
+        state.gold = 150;
+        state.lives = 10;
+        state.totalKills = 0;
+        state.paused = false;
+        state.speed = 1;
+        state.gameOver = false;
+        state.spawnQueue = [];
+        state.towers = [];
+        state.enemies = [];
+        state.projectiles = [];
+        state.lasers = [];
+        state.fireZones = [];
+        state.acidZones = [];
+        state.novaEffects = [];
+        state.lightningArcs = [];
+        state.vortexes = [];
+        state.afterimages = [];
+        state.particles = [];
+        state.floatingTexts = [];
+        state.hero = null;
+        state.heroLevel = 1;
+        state.heroXp = 0;
+        state.globalRevealTimer = 0;
+        state.globalHornTimer = 0;
+        state.globalOverclockTimer = 0;
+        state.globalDoubleGoldTimer = 0;
+        state.globalCritDmgBuffTimer = 0;
+        state.elementalStormTimer = 0;
+        state.tacticalCd = { orbital: 0, freeze: 0, overclock: 0 };
+        state.tech = { atk: 0, spd: 0, gold: 0, xp: 0, repair: 0 };
+        state.buildMode = null;
+        state.selectedEntity = null;
+
+        document.getElementById('btn-auto-wave').textContent = '🔁 自動連戰: 關';
+        document.getElementById('pause-icon').textContent = '⏸';
+        document.getElementById('pause-text').textContent = '暫停';
+        document.getElementById('btn-speed').textContent = '⚡ 1x';
+        document.getElementById('endgame-modal').classList.add('hidden');
+        document.getElementById('boss-bar-container').classList.add('hidden');
+        showToast('🌌 星界防線已重置！準備迎戰 100 關終極遠征！', 'info');
+        updateUI();
+      }
+
+      // Canvas 滑鼠與觸控事件
+      function getCanvasPos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const cy = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        return { x: (cx - rect.left) * (CANVAS_W / rect.width), y: (cy - rect.top) * (CANVAS_H / rect.height) };
+      }
+
+      canvas.addEventListener('mousemove', e => {
+        const p = getCanvasPos(e);
+        state.hoverTile = { c: Math.floor(p.x / TILE), r: Math.floor(p.y / TILE) };
+      });
+      canvas.addEventListener('mouseleave', () => { state.hoverTile = null; });
+      canvas.addEventListener('click', e => {
+        if (state.gameOver) return;
+        const p = getCanvasPos(e);
+        const c = Math.floor(p.x / TILE), r = Math.floor(p.y / TILE);
+
+        if (state.hero && state.hero.c === c && state.hero.r === r) {
+          state.buildMode = null;
+          state.selectedEntity = state.hero;
+          updateUI();
+          return;
+        }
+        const clickedT = state.towers.find(t => t.c === c && t.r === r);
+        if (clickedT) {
+          state.buildMode = null;
+          state.selectedEntity = clickedT;
+          updateUI();
+          return;
+        }
+        if (state.buildMode) {
+          if (state.buildMode.startsWith('hero:')) {
+            if (!canBuildAt(c, r)) { showToast('🚫 此格無法召喚英雄！', 'warn'); return; }
+            summonOrSwitchHero(state.buildMode.split(':')[1], c, r);
+          } else {
+            if (!canBuildAt(c, r)) { showToast('🚫 無法在道路或已佔用格建造！', 'warn'); return; }
+            buildTower(state.buildMode, c, r);
+          }
+        } else {
+          state.selectedEntity = null;
+          updateUI();
+        }
+      });
+
+      // 右側分頁切換
+      const tabs = [
+        { btn: 'tab-towers', panel: 'panel-towers', activeClass: 'bg-sky-600 text-white shadow', disp: 'grid' },
+        { btn: 'tab-heroes', panel: 'panel-heroes', activeClass: 'bg-purple-600 text-white shadow', disp: 'flex' },
+        { btn: 'tab-tech',   panel: 'panel-tech',   activeClass: 'bg-emerald-600 text-white shadow', disp: 'flex' },
+        { btn: 'tab-codex',  panel: 'panel-codex',  activeClass: 'bg-amber-600 text-white shadow', disp: 'flex' }
+      ];
+      tabs.forEach(t => {
+        document.getElementById(t.btn).addEventListener('click', () => {
+          tabs.forEach(o => {
+            const b = document.getElementById(o.btn);
+            const p = document.getElementById(o.panel);
+            if (o.btn === t.btn) {
+              b.className = `py-1.5 rounded-lg text-[11px] font-bold ${o.activeClass}`;
+              p.classList.remove('hidden');
+              p.classList.add(o.disp);
+            } else {
+              b.className = 'py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white';
+              p.classList.add('hidden');
+              p.classList.remove('flex', 'grid');
+            }
+          });
+        });
+      });
+
+      // 建造卡與英雄卡
+      document.querySelectorAll('[data-tower]').forEach(el => {
+        el.addEventListener('click', () => {
+          const k = el.getAttribute('data-tower');
+          state.buildMode = state.buildMode === k ? null : k;
+          if (state.buildMode) state.selectedEntity = null;
+          updateUI();
+        });
+      });
+      document.querySelectorAll('[data-hero]').forEach(el => {
+        el.addEventListener('click', () => {
+          const hk = el.getAttribute('data-hero');
+          if (state.hero) summonOrSwitchHero(hk);
+          else {
+            state.buildMode = `hero:${hk}`;
+            state.selectedEntity = null;
+            showToast(`👑 請在地圖空地點擊召喚【${HERO_DEFS[hk].name}】！`, 'hero');
+            updateUI();
+          }
+        });
+      });
+      document.querySelectorAll('[data-switch-hero]').forEach(btn => {
+        btn.addEventListener('click', () => summonOrSwitchHero(btn.getAttribute('data-switch-hero')));
+      });
+      document.querySelectorAll('.prio-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.selectedEntity && state.selectedEntity.kind === 'tower') {
+            state.selectedEntity.targetPriority = btn.getAttribute('data-prio');
+            updateInspector();
+          }
+        });
+      });
+
+      document.getElementById('btn-cancel-build').addEventListener('click', () => { state.buildMode = null; updateUI(); });
+      document.getElementById('btn-close-inspector').addEventListener('click', () => { state.selectedEntity = null; updateUI(); });
+      document.getElementById('btn-talent-A').addEventListener('click', () => selectTowerTalent(Number(document.getElementById('talent-section').dataset.pendingTier), 'A'));
+      document.getElementById('btn-talent-B').addEventListener('click', () => selectTowerTalent(Number(document.getElementById('talent-section').dataset.pendingTier), 'B'));
+      document.getElementById('btn-upgrade').addEventListener('click', upgradeSelectedTower);
+      document.getElementById('btn-sell').addEventListener('click', sellSelectedTower);
+      document.getElementById('btn-hero-train').addEventListener('click', buyHeroTraining);
+      document.getElementById('btn-start-wave').addEventListener('click', startNextWave);
+      document.getElementById('btn-skip-stage').addEventListener('click', skipToNextStage);
+      document.getElementById('btn-restart').addEventListener('click', resetGame);
+      document.getElementById('btn-modal-restart').addEventListener('click', resetGame);
+
+      document.getElementById('btn-auto-wave').addEventListener('click', () => {
+        state.autoWave = !state.autoWave;
+        document.getElementById('btn-auto-wave').textContent = state.autoWave ? '🔁 自動連戰: 開' : '🔁 自動連戰: 關';
+        if (state.autoWave && !state.waveActive && !state.gameOver) startNextWave();
+      });
+      document.getElementById('btn-pause').addEventListener('click', () => {
+        state.paused = !state.paused;
+        document.getElementById('pause-icon').textContent = state.paused ? '▶' : '⏸';
+        document.getElementById('pause-text').textContent = state.paused ? '繼續' : '暫停';
+      });
+      document.getElementById('btn-speed').addEventListener('click', () => {
+        state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 3 : 1;
+        document.getElementById('btn-speed').textContent = `⚡ ${state.speed}x`;
+      });
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        document.getElementById('btn-sound').textContent = sfx.enabled ? '🔊' : '🔇';
+      });
+
+      // 戰術技能按鈕與熱鍵 1/2/3
+      document.getElementById('skill-orbital').addEventListener('click', () => castTacticalSkill('orbital'));
+      document.getElementById('skill-freeze').addEventListener('click', () => castTacticalSkill('freeze'));
+      document.getElementById('skill-overclock').addEventListener('click', () => castTacticalSkill('overclock'));
+      window.addEventListener('keydown', e => {
+        if (e.key === '1') castTacticalSkill('orbital');
+        else if (e.key === '2') castTacticalSkill('freeze');
+        else if (e.key === '3') castTacticalSkill('overclock');
+        else if (e.key === 'Escape') { state.buildMode = null; state.selectedEntity = null; updateUI(); }
+      });
+
+      // ==========================================
+      // 21. 啟動 60FPS 主迴圈
+      // ==========================================
+      let lastTime = performance.now();
+      function gameLoop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        for (let i = 0; i < state.speed; i++) updateGame(dt);
+        drawGame(now / 1000);
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = () => {
+        updateUI();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
