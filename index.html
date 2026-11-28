@@ -1,0 +1,2122 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>賽博摩天樓群：3D ASCII 代碼 QR Code</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js 3D 幾何渲染引擎（QR Code 編碼器為純 JS 離線內建，零額外依賴） -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #e2e8f0;
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    #asciiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #000000;
+      cursor: grab;
+      touch-action: none;
+      z-index: 0;
+    }
+
+    #asciiCanvas:active {
+      cursor: grabbing;
+    }
+
+    .terminal-panel {
+      background: rgba(4, 7, 14, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: #00f5ff;
+      box-shadow: 0 0 10px #00f5ff;
+      animation: dotPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    .theme-btn.active {
+      border-color: #00f5ff !important;
+      background: rgba(0, 245, 255, 0.14) !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 14px rgba(0, 245, 255, 0.22);
+    }
+
+    @keyframes toastSlide {
+      0% { opacity: 0; transform: translate(-50%, -10px); }
+      12% { opacity: 1; transform: translate(-50%, 0); }
+      88% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -8px); }
+    }
+
+    .toast-item {
+      animation: toastSlide 2.5s ease forwards;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 全螢幕純黑 2D ASCII 渲染畫布 -->
+  <canvas id="asciiCanvas"></canvas>
+
+  <!-- 頂部非阻塞 Toast 提示 -->
+  <div id="toastRoot" class="fixed top-14 left-1/2 z-40 pointer-events-none"></div>
+
+  <!-- 俯視掃碼鎖定狀態徽章 -->
+  <div id="qrBadge" class="fixed top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 -translate-y-3 transition-all duration-300">
+    <div class="flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-950/92 border border-emerald-400/80 text-emerald-200 text-xs sm:text-sm font-bold shadow-[0_0_24px_rgba(16,185,129,0.45)] backdrop-blur-md whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+      <span>✅ 俯視掃碼模式 — 請直接以手機掃描</span>
+    </div>
+  </div>
+
+  <!-- 左上角：極簡可收合作品集網址與色盤面板 -->
+  <aside id="controlPanel" class="fixed top-3 left-3 z-20 w-[min(308px,calc(100vw-24px))] rounded-2xl terminal-panel overflow-hidden">
+    <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10">
+      <div class="flex items-center gap-2 text-xs sm:text-sm font-bold text-cyan-300 tracking-wide">
+        <span class="pulse-dot"></span>
+        <span>🔗 作品集網址設定</span>
+      </div>
+      <button id="btnTogglePanel" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-[11px] font-bold text-slate-200 transition">
+        收合 ▲
+      </button>
+    </div>
+
+    <div id="panelBody" class="p-3.5 flex flex-col gap-3">
+      <div>
+        <label for="urlInput" class="block text-[11px] font-medium text-slate-400 mb-1.5">
+          目標連結（支援網址參數 <span class="mono text-cyan-300">?url=...</span>）
+        </label>
+        <div class="flex gap-1.5">
+          <input
+            id="urlInput"
+            type="text"
+            value="https://github.com"
+            placeholder="https://your-portfolio.github.io"
+            class="mono flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-black/90 border border-slate-700 focus:border-cyan-400 outline-none text-xs text-white placeholder-slate-500"
+          />
+          <button
+            id="btnApplyUrl"
+            class="shrink-0 px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:brightness-110 active:translate-y-0.5 text-slate-950 text-xs font-extrabold transition shadow-lg shadow-cyan-500/20"
+          >
+            ⚡ 套用網址
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-medium text-slate-400 mb-1.5">🎨 賽博龐克色盤</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-theme="0" class="theme-btn active flex flex-col items-center gap-1 px-2 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] font-bold text-slate-300 transition">
+            <span>霓虹夜城</span>
+            <span class="flex gap-1">
+              <i class="w-2 h-2 rounded-full" style="background:#00f5ff"></i>
+              <i class="w-2 h-2 rounded-full" style="background:#ff2a85"></i>
+              <i class="w-2 h-2 rounded-full" style="background:#ffb800"></i>
+            </span>
+          </button>
+          <button data-theme="1" class="theme-btn flex flex-col items-center gap-1 px-2 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] font-bold text-slate-300 transition">
+            <span>銀翼金藍</span>
+            <span class="flex gap-1">
+              <i class="w-2 h-2 rounded-full" style="background:#38bdf8"></i>
+              <i class="w-2 h-2 rounded-full" style="background:#f59e0b"></i>
+              <i class="w-2 h-2 rounded-full" style="background:#fb7185"></i>
+            </span>
+          </button>
+          <button data-theme="2" class="theme-btn flex flex-col items-center gap-1 px-2 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] font-bold text-slate-300 transition">
+            <span>駭客矩陣</span>
+            <span class="flex gap-1">
+              <i class="w-2 h-2 rounded-full" style="background:#00ff66"></i>
+              <i class="w-2 h-2 rounded-full" style="background:#2dd4bf"></i>
+              <i class="w-2 h-2 rounded-full" style="background:#a3e635"></i>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 左下角：低調終端機遙測 HUD -->
+  <div class="mono fixed bottom-[92px] md:bottom-4 left-3 z-20 pointer-events-none px-3 py-2 rounded-xl bg-black/78 border border-cyan-500/25 backdrop-blur-md text-[10px] sm:text-[11px] leading-relaxed text-slate-400">
+    <div class="text-cyan-400 font-bold tracking-wider">CYBER_SKYLINE // ASCII_3D</div>
+    <div>仰角: <span id="telPitch" class="text-slate-100">26.0°</span> | 大樓: <span id="telCount" class="text-slate-100">22</span> 棟</div>
+    <div>精度: <span id="telRes" class="text-sky-300">160×80</span> | 雲核: <span class="text-cyan-200">3 定位雲</span></div>
+    <div>狀態: <span id="telMode" class="text-emerald-400 font-bold">3D 摩天樓群</span></div>
+  </div>
+
+  <!-- 底部精簡控制列 -->
+  <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 w-[calc(100vw-20px)] max-w-2xl">
+    <div class="terminal-panel rounded-2xl p-1.5 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+      <button id="btnModeToggle" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 hover:brightness-110 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition shadow-[0_0_18px_rgba(0,245,255,0.28)] active:translate-y-0.5">
+        <span id="modeIcon">🛰️</span>
+        <span id="modeText">一鍵俯視掃碼</span>
+      </button>
+
+      <button id="btnReplayIntro" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/45 text-cyan-200 text-xs font-bold flex items-center gap-1.5 transition active:translate-y-0.5">
+        <span>🎬</span>
+        <span>重播進場</span>
+      </button>
+
+      <button id="btnAutoRotate" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-600/80 text-slate-100 text-xs font-bold flex items-center gap-1.5 transition active:translate-y-0.5">
+        <span id="rotIcon">⏯️</span>
+        <span id="rotText">暫停旋轉</span>
+      </button>
+
+      <button id="btnPrecision" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-600/80 text-cyan-200 text-xs font-bold flex items-center gap-1.5 transition active:translate-y-0.5">
+        <span>🔠</span>
+        <span id="precText">字元精度：標準</span>
+      </button>
+    </div>
+    <div class="text-[10px] sm:text-[11px] text-slate-400 bg-black/82 px-3 py-0.5 rounded-full border border-white/10 text-center">
+      拖曳 360° 旋轉・滾輪/雙指縮放・拉至正上方 (&gt;52°→86°) 三雲降落鎖定變身可掃描 QR Code
+    </div>
+  </nav>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 0. 內建離線標準 ISO 18004 QR Code 編碼器（純 JS，零外部依賴）
+      // =========================================================================
+      const OfflineQR = (() => {
+        const EXP = new Uint8Array(512);
+        const LOG = new Uint8Array(256);
+        let x = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = x;
+          LOG[x] = i;
+          x <<= 1;
+          if (x & 0x100) x ^= 0x11d;
+        }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+
+        function gfMul(a, b) {
+          return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+        }
+
+        function rsGenerator(deg) {
+          let poly = [1];
+          for (let i = 0; i < deg; i++) {
+            const next = new Array(poly.length + 1).fill(0);
+            const factor = EXP[i];
+            for (let j = 0; j < poly.length; j++) {
+              next[j] ^= poly[j];
+              next[j + 1] ^= gfMul(poly[j], factor);
+            }
+            poly = next;
+          }
+          return poly;
+        }
+
+        function rsCompute(data, ecLen) {
+          const gen = rsGenerator(ecLen);
+          const rem = new Uint8Array(ecLen);
+          for (let i = 0; i < data.length; i++) {
+            const factor = data[i] ^ rem[0];
+            for (let j = 0; j < ecLen - 1; j++) rem[j] = rem[j + 1];
+            rem[ecLen - 1] = 0;
+            if (factor !== 0) {
+              for (let j = 0; j < ecLen; j++) rem[j] ^= gfMul(gen[j + 1], factor);
+            }
+          }
+          return rem;
+        }
+
+        // Version 1~10 Error Correction Level M 規格表
+        const VER_TABLE = [
+          null,
+          { size: 21, total: 26,  ecPerBlk: 10, blks: [16], align: [] },
+          { size: 25, total: 44,  ecPerBlk: 16, blks: [28], align: [6, 18] },
+          { size: 29, total: 70,  ecPerBlk: 26, blks: [44], align: [6, 22] },
+          { size: 33, total: 100, ecPerBlk: 18, blks: [32, 32], align: [6, 26] },
+          { size: 37, total: 134, ecPerBlk: 24, blks: [43, 43], align: [6, 30] },
+          { size: 41, total: 172, ecPerBlk: 16, blks: [27, 27, 27, 27], align: [6, 34] },
+          { size: 45, total: 196, ecPerBlk: 18, blks: [31, 31, 31, 31], align: [6, 22, 38] },
+          { size: 49, total: 242, ecPerBlk: 22, blks: [38, 38, 39, 39], align: [6, 24, 42] },
+          { size: 53, total: 292, ecPerBlk: 22, blks: [36, 36, 36, 37, 37], align: [6, 26, 46] },
+          { size: 57, total: 346, ecPerBlk: 26, blks: [43, 43, 43, 43, 44], align: [6, 28, 50] }
+        ];
+
+        const FORMAT_INFO_M = [
+          0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0
+        ];
+
+        const VERSION_INFO = [
+          null, null, null, null, null, null, null,
+          0x07c94, 0x085bc, 0x09a99, 0x0a4d3
+        ];
+
+        function encode(text) {
+          const utf8 = new TextEncoder().encode(text);
+          let ver = 1;
+          for (; ver < VER_TABLE.length; ver++) {
+            const cap = VER_TABLE[ver].blks.reduce((a, b) => a + b, 0);
+            const hdrBytes = ver <= 9 ? 2 : 3;
+            if (utf8.length + hdrBytes <= cap) break;
+          }
+          if (ver >= VER_TABLE.length) throw new Error('URL 太長');
+
+          const spec = VER_TABLE[ver];
+          const dataCap = spec.blks.reduce((a, b) => a + b, 0);
+          const bits = [];
+          const pushBits = (val, len) => {
+            for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+          };
+
+          // Byte Mode (0100)
+          pushBits(0b0100, 4);
+          pushBits(utf8.length, ver <= 9 ? 8 : 16);
+          for (let i = 0; i < utf8.length; i++) pushBits(utf8[i], 8);
+          pushBits(0, Math.min(4, dataCap * 8 - bits.length));
+          while (bits.length % 8 !== 0) bits.push(0);
+
+          const dataBytes = new Uint8Array(dataCap);
+          for (let i = 0; i < bits.length / 8; i++) {
+            let b = 0;
+            for (let j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j];
+            dataBytes[i] = b;
+          }
+          const pads = [0xec, 0x11];
+          for (let i = bits.length / 8, p = 0; i < dataCap; i++, p++) dataBytes[i] = pads[p & 1];
+
+          // 分塊與 RS 糾錯碼交錯
+          const dBlocks = [];
+          const eBlocks = [];
+          let offset = 0;
+          for (const bLen of spec.blks) {
+            const slice = dataBytes.slice(offset, offset + bLen);
+            offset += bLen;
+            dBlocks.push(slice);
+            eBlocks.push(rsCompute(slice, spec.ecPerBlk));
+          }
+
+          const codewords = [];
+          const maxDLen = Math.max(...spec.blks);
+          for (let i = 0; i < maxDLen; i++) {
+            for (const blk of dBlocks) if (i < blk.length) codewords.push(blk[i]);
+          }
+          for (let i = 0; i < spec.ecPerBlk; i++) {
+            for (const eblk of eBlocks) codewords.push(eblk[i]);
+          }
+
+          const N = spec.size;
+          const mod = Array.from({ length: N }, () => new Int8Array(N)); // 0=unset, 1=dark, -1=light
+          const isFunc = Array.from({ length: N }, () => new Uint8Array(N));
+
+          const setFunc = (r, c, dark) => {
+            if (r < 0 || r >= N || c < 0 || c >= N) return;
+            mod[r][c] = dark ? 1 : -1;
+            isFunc[r][c] = 1;
+          };
+
+          // 定位標記 (Finder Patterns + Separators)
+          const placeFinder = (tr, tc) => {
+            for (let dr = -1; dr <= 7; dr++) {
+              for (let dc = -1; dc <= 7; dc++) {
+                const dark = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6 &&
+                  (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+                setFunc(tr + dr, tc + dc, dark);
+              }
+            }
+          };
+          placeFinder(0, 0);
+          placeFinder(0, N - 7);
+          placeFinder(N - 7, 0);
+
+          // 校正標記 (Alignment Patterns)
+          const al = spec.align;
+          for (let i = 0; i < al.length; i++) {
+            for (let j = 0; j < al.length; j++) {
+              if ((i === 0 && j === 0) || (i === 0 && j === al.length - 1) || (i === al.length - 1 && j === 0)) continue;
+              const cr = al[i], cc = al[j];
+              for (let dr = -2; dr <= 2; dr++) {
+                for (let dc = -2; dc <= 2; dc++) {
+                  setFunc(cr + dr, cc + dc, Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0));
+                }
+              }
+            }
+          }
+
+          // 時序線 (Timing Patterns) & 暗點
+          for (let i = 8; i < N - 8; i++) {
+            setFunc(6, i, (i & 1) === 0);
+            setFunc(i, 6, (i & 1) === 0);
+          }
+          setFunc(N - 8, 8, true);
+
+          // 預留格式與版本資訊區
+          for (let i = 0; i < 9; i++) {
+            if (i !== 6) { setFunc(8, i, false); setFunc(i, 8, false); }
+          }
+          for (let i = 0; i < 8; i++) {
+            setFunc(8, N - 1 - i, false);
+            if (i < 7) setFunc(N - 1 - i, 8, false);
+          }
+          if (ver >= 7) {
+            for (let i = 0; i < 6; i++) {
+              for (let j = 0; j < 3; j++) {
+                setFunc(i, N - 11 + j, false);
+                setFunc(N - 11 + j, i, false);
+              }
+            }
+          }
+
+          // 蛇形填入資料位元
+          const stream = [];
+          for (const cw of codewords) {
+            for (let b = 7; b >= 0; b--) stream.push((cw >> b) & 1);
+          }
+          let sIdx = 0;
+          let upward = true;
+          for (let right = N - 1; right >= 1; right -= 2) {
+            if (right === 6) right = 5;
+            for (let step = 0; step < N; step++) {
+              const r = upward ? N - 1 - step : step;
+              for (let dx = 0; dx < 2; dx++) {
+                const c = right - dx;
+                if (!isFunc[r][c]) {
+                  const bit = sIdx < stream.length ? stream[sIdx++] : 0;
+                  mod[r][c] = bit ? 1 : -1;
+                }
+              }
+            }
+            upward = !upward;
+          }
+
+          // 評估 8 種遮罩並套用最低懲罰分遮罩
+          const applyMask = (mIdx, grid) => {
+            for (let r = 0; r < N; r++) {
+              for (let c = 0; c < N; c++) {
+                if (isFunc[r][c]) continue;
+                let inv = false;
+                if (mIdx === 0) inv = ((r + c) % 2) === 0;
+                else if (mIdx === 1) inv = (r % 2) === 0;
+                else if (mIdx === 2) inv = (c % 3) === 0;
+                else if (mIdx === 3) inv = ((r + c) % 3) === 0;
+                else if (mIdx === 4) inv = ((Math.floor(r / 2) + Math.floor(c / 3)) % 2) === 0;
+                else if (mIdx === 5) inv = (((r * c) % 2) + ((r * c) % 3)) === 0;
+                else if (mIdx === 6) inv = ((((r * c) % 2) + ((r * c) % 3)) % 2) === 0;
+                else inv = ((((r + c) % 2) + ((r * c) % 3)) % 2) === 0;
+                if (inv) grid[r][c] = -grid[r][c];
+              }
+            }
+          };
+
+          const writeFormatAndVer = (mIdx, grid) => {
+            const fmt = FORMAT_INFO_M[mIdx];
+            for (let i = 0; i <= 5; i++) grid[8][i] = ((fmt >> i) & 1) ? 1 : -1;
+            grid[8][7] = ((fmt >> 6) & 1) ? 1 : -1;
+            grid[8][8] = ((fmt >> 7) & 1) ? 1 : -1;
+            grid[7][8] = ((fmt >> 8) & 1) ? 1 : -1;
+            for (let i = 9; i <= 14; i++) grid[14 - i][8] = ((fmt >> i) & 1) ? 1 : -1;
+
+            for (let i = 0; i <= 7; i++) grid[8][N - 1 - i] = ((fmt >> (14 - i)) & 1) ? 1 : -1;
+            for (let i = 0; i <= 6; i++) grid[N - 1 - i][8] = ((fmt >> i) & 1) ? 1 : -1;
+
+            if (ver >= 7) {
+              const vi = VERSION_INFO[ver];
+              for (let i = 0; i < 18; i++) {
+                const bit = ((vi >> i) & 1) ? 1 : -1;
+                const r = Math.floor(i / 3), c = N - 11 + (i % 3);
+                grid[r][c] = bit;
+                grid[c][r] = bit;
+              }
+            }
+          };
+
+          let bestPenalty = Infinity;
+          let bestGrid = null;
+          for (let m = 0; m < 8; m++) {
+            const copy = mod.map(row => Int8Array.from(row));
+            applyMask(m, copy);
+            writeFormatAndVer(m, copy);
+            let penalty = 0;
+            for (let r = 0; r < N; r++) {
+              let run = 1;
+              for (let c = 1; c < N; c++) {
+                if (copy[r][c] === copy[r][c - 1]) { run++; if (run === 5) penalty += 3; else if (run > 5) penalty++; }
+                else run = 1;
+              }
+            }
+            for (let c = 0; c < N; c++) {
+              let run = 1;
+              for (let r = 1; r < N; r++) {
+                if (copy[r][c] === copy[r - 1][c]) { run++; if (run === 5) penalty += 3; else if (run > 5) penalty++; }
+                else run = 1;
+              }
+            }
+            if (penalty < bestPenalty) { bestPenalty = penalty; bestGrid = copy; }
+          }
+
+          return {
+            size: N,
+            modules: bestGrid.map(row => Uint8Array.from(row, v => (v === 1 ? 1 : 0)))
+          };
+        }
+
+        return { encode };
+      })();
+
+      // =========================================================================
+      // 1. 三套賽博龐克多色建築色盤（完整保留原始城市視覺配色）
+      // =========================================================================
+      const THEMES = [
+        {
+          name: '霓虹夜城',
+          buildings: [
+            { body: '#071422', win: '#00f5ff', accent: '#7df9ff' },
+            { body: '#190617', win: '#ff2a85', accent: '#ff7eb6' },
+            { body: '#1b1104', win: '#ffb800', accent: '#ffe066' },
+            { body: '#0e0824', win: '#8b5cf6', accent: '#c4b5fd' },
+            { body: '#051912', win: '#00e5a0', accent: '#6ee7b7' }
+          ],
+          baseOuter: '#00f5ff',
+          baseInner: '#ff2a85',
+          baseGrid: '#16354d',
+          beacon: '#ff1e4d',
+          cloudCore: '#d8f6ff',
+          cloudGlow: '#67e8f9',
+          rainColor: '#7dd3fc'
+        },
+        {
+          name: '銀翼金藍',
+          buildings: [
+            { body: '#081320', win: '#38bdf8', accent: '#bae6fd' },
+            { body: '#1c1104', win: '#f59e0b', accent: '#fde68a' },
+            { body: '#1c090e', win: '#fb7185', accent: '#fecdd3' },
+            { body: '#081826', win: '#0ea5e9', accent: '#7dd3fc' },
+            { body: '#181006', win: '#fb923c', accent: '#fed7aa' }
+          ],
+          baseOuter: '#f59e0b',
+          baseInner: '#38bdf8',
+          baseGrid: '#1c2b3d',
+          beacon: '#ff3b30',
+          cloudCore: '#e2f4ff',
+          cloudGlow: '#7dd3fc',
+          rainColor: '#bae6fd'
+        },
+        {
+          name: '駭客矩陣',
+          buildings: [
+            { body: '#04140a', win: '#00ff66', accent: '#86efac' },
+            { body: '#041715', win: '#2dd4bf', accent: '#99f6e4' },
+            { body: '#0e1705', win: '#a3e635', accent: '#d9f99d' },
+            { body: '#05170e', win: '#10b981', accent: '#6ee7b7' },
+            { body: '#041217', win: '#22d3ee', accent: '#a5f3fc' }
+          ],
+          baseOuter: '#00ff66',
+          baseInner: '#2dd4bf',
+          baseGrid: '#0e3322',
+          beacon: '#bef264',
+          cloudCore: '#dcfce7',
+          cloudGlow: '#34d399',
+          rainColor: '#6ee7b7'
+        }
+      ];
+
+      // 亮度對應 ASCII 字元梯度（含柔和雲霧符號 ~ - : . ░ 與高光實心字元）
+      const ASCII_RAMP = ' .:-~=+*#%@W';
+      const RAMP_LEN = ASCII_RAMP.length;
+      const MATRIX_DECODE_CHARS = ['0', '1', '#', '@', '%', '=', '+'];
+
+      // =========================================================================
+      // 2. 22 棟高辨識度賽博龐克摩天大樓配置（嚴格保留原本建築幾何與棟距）
+      // =========================================================================
+      const SKYLINE_LAYOUT = [
+        // --- 中央 3 棟超高階梯式內縮核心巨塔 ---
+        { x: -1.8, z: -1.6, w: 3.1, d: 3.1, h: 17.8, pal: 0, tiers: [{ s: 0.72, h: 4.4 }, { s: 0.45, h: 2.8 }], spire: 4.6, roof: 'flat' },
+        { x:  2.7, z: -2.0, w: 2.8, d: 2.8, h: 15.2, pal: 1, tiers: [{ s: 0.68, h: 3.6 }], spire: 3.8, roof: 'slantX' },
+        { x:  0.6, z:  2.9, w: 2.9, d: 2.7, h: 14.4, pal: 3, tiers: [{ s: 0.70, h: 3.2 }], spire: 3.4, roof: 'flat' },
+
+        // --- 內環高層商辦摩天樓 ---
+        { x: -6.0, z: -2.4, w: 2.4, d: 2.6, h: 12.6, pal: 2, tiers: [{ s: 0.66, h: 2.4 }], spire: 2.2, roof: 'slantZ' },
+        { x: -4.2, z:  3.6, w: 2.5, d: 2.4, h: 11.8, pal: 4, tiers: [{ s: 0.68, h: 2.0 }], spire: 0,   roof: 'flat' },
+        { x:  6.4, z:  1.4, w: 2.4, d: 2.8, h: 12.2, pal: 0, tiers: [{ s: 0.65, h: 2.4 }], spire: 2.5, roof: 'slantX' },
+        { x:  4.6, z:  6.2, w: 2.6, d: 2.3, h: 10.6, pal: 2, tiers: [], spire: 1.8, roof: 'flat' },
+        { x: -1.2, z: -6.4, w: 2.7, d: 2.3, h: 11.4, pal: 3, tiers: [{ s: 0.64, h: 2.2 }], spire: 0,   roof: 'slantZ' },
+        { x:  3.4, z: -6.6, w: 2.3, d: 2.3, h: 10.2, pal: 4, tiers: [], spire: 2.0, roof: 'flat' },
+
+        // --- 外環摩天樓群 ---
+        { x: -9.4, z: -6.4, w: 2.3, d: 2.4, h: 8.8,  pal: 3, tiers: [], spire: 0,   roof: 'flat' },
+        { x: -9.6, z: -1.2, w: 2.2, d: 2.5, h: 9.6,  pal: 1, tiers: [{ s: 0.66, h: 1.8 }], spire: 1.6, roof: 'slantX' },
+        { x: -9.4, z:  4.2, w: 2.4, d: 2.2, h: 8.2,  pal: 0, tiers: [], spire: 0,   roof: 'flat' },
+        { x: -8.6, z:  8.8, w: 2.5, d: 2.4, h: 7.4,  pal: 2, tiers: [], spire: 1.4, roof: 'slantZ' },
+
+        { x: -4.0, z:  8.8, w: 2.3, d: 2.2, h: 8.6,  pal: 1, tiers: [], spire: 0,   roof: 'flat' },
+        { x:  0.8, z:  8.6, w: 2.4, d: 2.3, h: 9.4,  pal: 4, tiers: [{ s: 0.64, h: 1.6 }], spire: 1.8, roof: 'flat' },
+        { x:  8.8, z:  8.6, w: 2.4, d: 2.4, h: 7.8,  pal: 3, tiers: [], spire: 0,   roof: 'slantX' },
+
+        { x:  9.6, z:  4.0, w: 2.2, d: 2.3, h: 8.4,  pal: 1, tiers: [], spire: 1.5, roof: 'flat' },
+        { x:  9.8, z: -2.4, w: 2.3, d: 2.5, h: 9.8,  pal: 2, tiers: [{ s: 0.65, h: 1.8 }], spire: 2.0, roof: 'slantZ' },
+        { x:  9.2, z: -8.4, w: 2.5, d: 2.4, h: 8.0,  pal: 0, tiers: [], spire: 1.4, roof: 'flat' },
+
+        { x:  4.4, z: -10.2, w: 2.4, d: 2.0, h: 7.2, pal: 1, tiers: [], spire: 0,   roof: 'flat' },
+        { x: -1.4, z: -10.2, w: 2.3, d: 2.1, h: 7.8, pal: 4, tiers: [], spire: 1.5, roof: 'slantX' },
+        { x: -6.2, z: -9.8,  w: 2.4, d: 2.2, h: 8.4, pal: 0, tiers: [], spire: 0,   roof: 'flat' }
+      ];
+
+      // =========================================================================
+      // 3. 應用狀態與緩衝區
+      // =========================================================================
+      const asciiCanvas = document.getElementById('asciiCanvas');
+      const asciiCtx = asciiCanvas.getContext('2d', { alpha: false });
+
+      const sampleCanvas = document.createElement('canvas');
+      const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+      const state = {
+        url: 'https://github.com',
+        themeIdx: 0,
+        precision: 'standard', // 'standard' | 'ultra'
+        autoRotate: true,
+
+        // QR 矩陣
+        qrSize: 0,
+        qrModules: [],
+
+        // 相機球面軌道參數
+        yaw: 0.65,
+        pitch: 0.45, // ~25.8°
+        distance: 44,
+        targetYaw: 0.65,
+        targetPitch: 0.45,
+        targetDistance: 44,
+
+        // 進場動畫狀態 (~4.2s：底座外擴 -> 22 棟大樓依序升起＋構築掃描環 -> 三雲淡入)
+        introPlaying: true,
+        introElapsed: 0,
+        introDuration: 4.2,
+
+        // 三階段俯視過場狀態 (52° -> 86° 連續驅動，一鍵俯視耗時 2.2s)
+        transition: 0,       // 0.0 -> 1.0
+        isQrLocked: false,
+        manualTopDown: false,
+        cameraTween: null,
+        scanlinePhase: 0,
+        lockFlashTimer: 0,
+
+        // 極微量 3D 微雨（每 1.0 ~ 3.0 秒生成 2 ~ 3 滴）
+        raindrops: [],
+        rainSplashes: [],
+        nextRainSpawnIn: 1.2,
+
+        // 畫面與 ASCII 網格參數
+        width: window.innerWidth,
+        height: window.innerHeight,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        cols: 160,
+        rows: 80,
+        cellW: 8,
+        cellH: 11,
+        fontSize: 11,
+
+        // 指標互動
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0,
+        panelOpen: window.innerWidth >= 768,
+        lastHudTime: 0
+      };
+
+      // Three.js 物件參照
+      let renderer, scene, camera;
+      let skylineGroup, baseGroup, cloudsGroup;
+      let basePulseLoop = null;
+      let basePulseMat = null;
+      let baseLineMaterials = [];
+      let baseGridMat = null;
+      let buildingEntries = [];
+      let cloudEntries = [];
+      let beacons = [];
+      let disposableGeos = [];
+      let disposableMats = [];
+      let disposableTexs = [];
+
+      // 3D -> 2D 投影暫存向量（用於 3D 微雨投影）
+      const tempVec3 = new THREE.Vector3();
+
+      // 12-bit RGB 顏色快速分桶加速結構
+      const colorBucketMap = new Map();
+      const colorHexCache = new Array(4096);
+      for (let i = 0; i < 4096; i++) {
+        const r = ((i >> 8) & 15) * 17;
+        const g = ((i >> 4) & 15) * 17;
+        const b = (i & 15) * 17;
+        colorHexCache[i] = `rgb(${r},${g},${b})`;
+      }
+
+      // =========================================================================
+      // 4. 緩動函式與非阻塞 Toast 通知
+      // =========================================================================
+      function clamp01(v) {
+        return v < 0 ? 0 : (v > 1 ? 1 : v);
+      }
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function showToast(msg, isWarn = false) {
+        const root = document.getElementById('toastRoot');
+        const el = document.createElement('div');
+        el.className = `toast-item px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap backdrop-blur-md shadow-2xl border ${
+          isWarn
+            ? 'bg-amber-950/95 border-amber-400/80 text-amber-200'
+            : 'bg-slate-900/95 border-cyan-400/75 text-cyan-200'
+        }`;
+        el.textContent = msg;
+        root.innerHTML = '';
+        root.appendChild(el);
+      }
+
+      // =========================================================================
+      // 5. 生成 100% 標準可掃描 QR Code 矩陣（內建離線編碼器）
+      // =========================================================================
+      function generateQR(urlText) {
+        try {
+          const clean = (urlText || '').trim() || 'https://github.com';
+          const res = OfflineQR.encode(clean);
+          state.url = clean;
+          state.qrSize = res.size;
+          state.qrModules = res.modules;
+          return true;
+        } catch (err) {
+          console.error(err);
+          showToast('⚠️ 網址過長或格式錯誤，請縮短後重試', true);
+          return false;
+        }
+      }
+
+      // =========================================================================
+      // 6. 程式動態生成「高對比摩天大樓窗格貼圖」
+      // =========================================================================
+      function createFacadeTexture(palObj, seed, cols = 8, rows = 26) {
+        const texW = 128;
+        const texH = 384;
+        const c = document.createElement('canvas');
+        c.width = texW;
+        c.height = texH;
+        const g = c.getContext('2d');
+
+        g.fillStyle = palObj.body;
+        g.fillRect(0, 0, texW, texH);
+
+        let s = (seed * 9301 + 49297) % 233280;
+        const nextRand = () => {
+          s = (s * 9301 + 49297) % 233280;
+          return s / 233280;
+        };
+
+        const cellW = texW / cols;
+        const cellH = texH / rows;
+        const padX = Math.max(2, cellW * 0.22);
+        const padY = Math.max(3, cellH * 0.30);
+        const isRibbonStyle = (seed % 3) === 0;
+
+        for (let r = 0; r < rows; r++) {
+          const y = r * cellH;
+          if (r > 2 && r < rows - 2 && (r % 9 === (seed % 4) + 3)) {
+            g.fillStyle = palObj.accent;
+            g.fillRect(4, y + cellH * 0.25, texW - 8, cellH * 0.5);
+            continue;
+          }
+          if (r === rows - 1) continue;
+
+          for (let col = 0; col < cols; col++) {
+            const x = col * cellW;
+            const litChance = isRibbonStyle ? 0.72 : 0.62;
+            const rnd = nextRand();
+            if (rnd < litChance) {
+              g.fillStyle = rnd < 0.22 ? palObj.accent : palObj.win;
+              if (isRibbonStyle) {
+                g.fillRect(x + 1, y + padY, cellW - 2, cellH - padY * 1.9);
+              } else {
+                g.fillRect(x + padX, y + padY, cellW - padX * 2, cellH - padY * 1.9);
+              }
+            }
+          }
+        }
+
+        g.fillStyle = palObj.accent;
+        g.globalAlpha = 0.45;
+        g.fillRect(0, 0, 2, texH);
+        g.fillRect(texW - 2, 0, 2, texH);
+        g.globalAlpha = 1.0;
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        disposableTexs.push(tex);
+        return tex;
+      }
+
+      // =========================================================================
+      // 7. 建立斜切屋頂（Beveled / Slanted Crown）輔助幾何
+      // =========================================================================
+      function createSlantedRoofGeometry(w, d, h, axis) {
+        const hw = w / 2;
+        const hd = d / 2;
+        const geo = new THREE.BufferGeometry();
+        let verts;
+
+        if (axis === 'slantX') {
+          const p0 = [-hw, 0,  hd], p1 = [ hw, 0,  hd], p2 = [ hw, 0, -hd], p3 = [-hw, 0, -hd];
+          const t0 = [-hw, h,  hd], t3 = [-hw, h, -hd];
+          verts = new Float32Array([
+            ...p3, ...p0, ...t0,  ...p3, ...t0, ...t3,
+            ...p0, ...p1, ...t0,
+            ...p2, ...p3, ...t3,
+            ...t0, ...p1, ...p2,  ...t0, ...p2, ...t3
+          ]);
+        } else {
+          const p0 = [-hw, 0,  hd], p1 = [ hw, 0,  hd], p2 = [ hw, 0, -hd], p3 = [-hw, 0, -hd];
+          const t2 = [ hw, h, -hd], t3 = [-hw, h, -hd];
+          verts = new Float32Array([
+            ...p2, ...p3, ...t3,  ...p2, ...t3, ...t2,
+            ...p3, ...p0, ...t3,
+            ...p1, ...p2, ...t2,
+            ...p0, ...p1, ...t2,  ...p0, ...t2, ...t3
+          ]);
+        }
+
+        geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+        geo.computeVertexNormals();
+        disposableGeos.push(geo);
+        return geo;
+      }
+
+      // =========================================================================
+      // 8. 清除並重建 3D 摩天樓群、雙層正方形基座與三個 QR 定位角全息雲團
+      // =========================================================================
+      function clearCityResources() {
+        if (skylineGroup) { scene.remove(skylineGroup); skylineGroup = null; }
+        if (baseGroup) { scene.remove(baseGroup); baseGroup = null; }
+        if (cloudsGroup) { scene.remove(cloudsGroup); cloudsGroup = null; }
+
+        basePulseLoop = null;
+        basePulseMat = null;
+        baseLineMaterials = [];
+        baseGridMat = null;
+        buildingEntries = [];
+        cloudEntries = [];
+        beacons = [];
+
+        disposableGeos.forEach(g => g.dispose());
+        disposableMats.forEach(m => m.dispose());
+        disposableTexs.forEach(t => t.dispose());
+        disposableGeos = [];
+        disposableMats = [];
+        disposableTexs = [];
+      }
+
+      function buildCyberSkyline() {
+        clearCityResources();
+
+        const theme = THEMES[state.themeIdx];
+        skylineGroup = new THREE.Group();
+        baseGroup = new THREE.Group();
+        cloudsGroup = new THREE.Group();
+
+        // --- A. 雙層發光正方形底座與進場外擴光環（零街景雜物） ---
+        const baseHalf = 13.5;
+
+        const gridHelper = new THREE.GridHelper(baseHalf * 2, 14, theme.baseGrid, theme.baseGrid);
+        gridHelper.position.y = 0.02;
+        baseGroup.add(gridHelper);
+        disposableGeos.push(gridHelper.geometry);
+        if (Array.isArray(gridHelper.material)) {
+          gridHelper.material.forEach(m => {
+            m.transparent = true;
+            m.opacity = 1;
+            disposableMats.push(m);
+            baseLineMaterials.push(m);
+          });
+          baseGridMat = gridHelper.material[0];
+        } else {
+          gridHelper.material.transparent = true;
+          gridHelper.material.opacity = 1;
+          disposableMats.push(gridHelper.material);
+          baseLineMaterials.push(gridHelper.material);
+          baseGridMat = gridHelper.material;
+        }
+
+        const addSquareFrame = (halfSize, yPos, hexColor) => {
+          const pts = [
+            new THREE.Vector3(-halfSize, yPos, -halfSize),
+            new THREE.Vector3( halfSize, yPos, -halfSize),
+            new THREE.Vector3( halfSize, yPos,  halfSize),
+            new THREE.Vector3(-halfSize, yPos,  halfSize)
+          ];
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          const mat = new THREE.LineBasicMaterial({ color: hexColor, transparent: true, opacity: 1 });
+          const loop = new THREE.LineLoop(geo, mat);
+          baseGroup.add(loop);
+          disposableGeos.push(geo);
+          disposableMats.push(mat);
+          baseLineMaterials.push(mat);
+          return { loop, mat };
+        };
+        addSquareFrame(baseHalf, 0.08, theme.baseOuter);
+        addSquareFrame(baseHalf - 0.7, 0.06, theme.baseInner);
+
+        // 進場 Phase A 專用：從中心向外擴張點亮的發光掃描方框
+        const pulsePts = [
+          new THREE.Vector3(-baseHalf, 0.16, -baseHalf),
+          new THREE.Vector3( baseHalf, 0.16, -baseHalf),
+          new THREE.Vector3( baseHalf, 0.16,  baseHalf),
+          new THREE.Vector3(-baseHalf, 0.16,  baseHalf)
+        ];
+        const pulseGeo = new THREE.BufferGeometry().setFromPoints(pulsePts);
+        basePulseMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 });
+        basePulseLoop = new THREE.LineLoop(pulseGeo, basePulseMat);
+        baseGroup.add(basePulseLoop);
+        disposableGeos.push(pulseGeo);
+        disposableMats.push(basePulseMat);
+
+        // 四個角落發光定位光標
+        const cornerSign = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        const pillarGeo = new THREE.BoxGeometry(0.45, 1.35, 0.45);
+        const pillarMat = new THREE.MeshBasicMaterial({ color: theme.baseOuter, transparent: true, opacity: 1 });
+        disposableGeos.push(pillarGeo);
+        disposableMats.push(pillarMat);
+        baseLineMaterials.push(pillarMat);
+
+        cornerSign.forEach(([sx, sz]) => {
+          const corner = new THREE.Mesh(pillarGeo, pillarMat);
+          corner.position.set(sx * baseHalf, 0.68, sz * baseHalf);
+          baseGroup.add(corner);
+
+          const arm = 2.4;
+          const lPts = [
+            new THREE.Vector3(sx * (baseHalf + 0.55), 0.14, sz * (baseHalf + 0.55 - arm)),
+            new THREE.Vector3(sx * (baseHalf + 0.55), 0.14, sz * (baseHalf + 0.55)),
+            new THREE.Vector3(sx * (baseHalf + 0.55 - arm), 0.14, sz * (baseHalf + 0.55))
+          ];
+          const lGeo = new THREE.BufferGeometry().setFromPoints(lPts);
+          const lMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 1 });
+          baseGroup.add(new THREE.Line(lGeo, lMat));
+          disposableGeos.push(lGeo);
+          disposableMats.push(lMat);
+          baseLineMaterials.push(lMat);
+        });
+
+        scene.add(baseGroup);
+
+        // --- B. 建構 22 棟高辨識度賽博摩天大樓（附帶進場構築掃描光環） ---
+        const beaconGeo = new THREE.SphereGeometry(0.32, 8, 8);
+        disposableGeos.push(beaconGeo);
+
+        // 依距離中心由內而外排序計算進場順位，讓升起動畫呈現由核心向外擴散的震撼節奏
+        const radialOrder = SKYLINE_LAYOUT
+          .map((b, idx) => ({ idx, r: Math.hypot(b.x, b.z) }))
+          .sort((a, b) => a.r - b.r);
+        const orderRank = new Array(SKYLINE_LAYOUT.length);
+        radialOrder.forEach((item, rank) => { orderRank[item.idx] = rank; });
+
+        SKYLINE_LAYOUT.forEach((b, idx) => {
+          const pal = theme.buildings[b.pal % theme.buildings.length];
+          const outerContainer = new THREE.Group();
+          outerContainer.position.set(b.x, 0, b.z);
+
+          // 內部真正進行 Y 軸縮放的大樓群組
+          const bGroup = new THREE.Group();
+          outerContainer.add(bGroup);
+
+          const addTowerSection = (w, d, h, yBottom, seedOffset) => {
+            const tex = createFacadeTexture(
+              pal,
+              idx * 17 + seedOffset,
+              Math.max(6, Math.round(w * 2.8)),
+              Math.max(10, Math.round(h * 1.9))
+            );
+
+            const sideMat = new THREE.MeshLambertMaterial({
+              map: tex,
+              emissive: new THREE.Color(pal.win),
+              emissiveMap: tex,
+              emissiveIntensity: 0.42
+            });
+            const roofMat = new THREE.MeshLambertMaterial({
+              color: new THREE.Color(pal.body).lerp(new THREE.Color(pal.accent), 0.25)
+            });
+            disposableMats.push(sideMat, roofMat);
+
+            const boxGeo = new THREE.BoxGeometry(w, h, d);
+            disposableGeos.push(boxGeo);
+
+            const mesh = new THREE.Mesh(boxGeo, [sideMat, sideMat, roofMat, roofMat, sideMat, sideMat]);
+            mesh.position.y = yBottom + h * 0.5;
+            bGroup.add(mesh);
+
+            const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+            const edgesMat = new THREE.LineBasicMaterial({
+              color: pal.accent,
+              transparent: true,
+              opacity: 0.85
+            });
+            disposableGeos.push(edgesGeo);
+            disposableMats.push(edgesMat);
+            const wire = new THREE.LineSegments(edgesGeo, edgesMat);
+            wire.position.copy(mesh.position);
+            bGroup.add(wire);
+          };
+
+          // 1) 主樓體
+          addTowerSection(b.w, b.d, b.h, 0, 1);
+          let currentTop = b.h;
+          let topW = b.w;
+          let topD = b.d;
+
+          // 2) 階梯式退縮層
+          b.tiers.forEach((tier, tIdx) => {
+            topW = b.w * tier.s;
+            topD = b.d * tier.s;
+            addTowerSection(topW, topD, tier.h, currentTop, 50 + tIdx * 13);
+            currentTop += tier.h;
+          });
+
+          // 3) 斜切現代屋頂
+          if (b.roof === 'slantX' || b.roof === 'slantZ') {
+            const roofH = Math.min(2.4, topW * 0.85);
+            const slantGeo = createSlantedRoofGeometry(topW, topD, roofH, b.roof);
+            const slantMat = new THREE.MeshLambertMaterial({
+              color: pal.win,
+              emissive: new THREE.Color(pal.win),
+              emissiveIntensity: 0.28,
+              side: THREE.DoubleSide
+            });
+            disposableMats.push(slantMat);
+            const slantMesh = new THREE.Mesh(slantGeo, slantMat);
+            slantMesh.position.y = currentTop;
+            bGroup.add(slantMesh);
+
+            const slantEdges = new THREE.EdgesGeometry(slantGeo);
+            const slantEdgeMat = new THREE.LineBasicMaterial({ color: pal.accent });
+            disposableGeos.push(slantEdges);
+            disposableMats.push(slantEdgeMat);
+            const slantWire = new THREE.LineSegments(slantEdges, slantEdgeMat);
+            slantWire.position.y = currentTop;
+            bGroup.add(slantWire);
+
+            currentTop += roofH * 0.85;
+          }
+
+          // 4) 頂部天線尖塔與緩慢閃爍屋頂信標燈
+          if (b.spire > 0) {
+            const spireGeo = new THREE.CylinderGeometry(0.05, 0.14, b.spire, 6);
+            const spireMat = new THREE.MeshBasicMaterial({ color: pal.accent });
+            disposableGeos.push(spireGeo);
+            disposableMats.push(spireMat);
+            const spireMesh = new THREE.Mesh(spireGeo, spireMat);
+            spireMesh.position.y = currentTop + b.spire * 0.5;
+            bGroup.add(spireMesh);
+
+            const bMat = new THREE.MeshBasicMaterial({ color: theme.beacon });
+            disposableMats.push(bMat);
+            const beacon = new THREE.Mesh(beaconGeo, bMat);
+            beacon.position.y = currentTop + b.spire + 0.2;
+            bGroup.add(beacon);
+            beacons.push({ mesh: beacon, mat: bMat, phase: idx * 1.15, baseColor: new THREE.Color(theme.beacon) });
+          }
+
+          const totalHeight = currentTop + (b.spire > 0 ? b.spire : 0);
+
+          // 5) 進場專用：大樓升起時環繞頂緣的「高亮水平構築掃描環」
+          const rw = b.w * 0.5 + 0.42;
+          const rd = b.d * 0.5 + 0.42;
+          const ringPts = [
+            new THREE.Vector3(-rw, 0, -rd),
+            new THREE.Vector3( rw, 0, -rd),
+            new THREE.Vector3( rw, 0,  rd),
+            new THREE.Vector3(-rw, 0,  rd)
+          ];
+          const ringGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
+          const ringMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 });
+          const scanRing = new THREE.LineLoop(ringGeo, ringMat);
+          scanRing.visible = false;
+          outerContainer.add(scanRing);
+          disposableGeos.push(ringGeo);
+          disposableMats.push(ringMat);
+
+          skylineGroup.add(outerContainer);
+          buildingEntries.push({
+            group: bGroup,
+            scanRing,
+            ringMat,
+            totalHeight,
+            rank: orderRank[idx] // 0 = 最中心, 21 = 最外圍
+          });
+        });
+
+        scene.add(skylineGroup);
+
+        // --- C. 三個 QR 定位角上方的多層次立體全息 ASCII 雲團 ---
+        // 對應俯視 QR Code 的三個 7×7 定位角：左上 (-X,-Z)、右上 (+X,-Z)、左下 (-X,+Z)
+        const cloudCorners = [
+          { x: -9.5, y: 18.0, z: -9.5, corner: 'TL' },
+          { x:  9.5, y: 18.8, z: -9.5, corner: 'TR' },
+          { x: -9.5, y: 18.4, z:  9.5, corner: 'BL' }
+        ];
+
+        // 柔和多層次的體積雲團（外層偏柔和低亮度以映射 . : - ~，核心偏亮以映射 * ░）
+        const puffSpecs = [
+          { dx:  0.00, dy:  0.22, dz:  0.00, rx: 2.30, ry: 1.05, rz: 2.00, intensity: 0.44, opacity: 0.78 },
+          { dx: -1.75, dy: -0.10, dz:  0.40, rx: 1.75, ry: 0.85, rz: 1.55, intensity: 0.28, opacity: 0.62 },
+          { dx:  1.80, dy: -0.08, dz: -0.35, rx: 1.80, ry: 0.86, rz: 1.60, intensity: 0.28, opacity: 0.62 },
+          { dx:  0.30, dy:  0.62, dz: -1.05, rx: 1.60, ry: 0.78, rz: 1.45, intensity: 0.34, opacity: 0.68 },
+          { dx: -0.45, dy: -0.22, dz:  1.30, rx: 1.55, ry: 0.74, rz: 1.40, intensity: 0.26, opacity: 0.58 },
+          { dx:  1.15, dy:  0.28, dz:  1.10, rx: 1.38, ry: 0.68, rz: 1.30, intensity: 0.24, opacity: 0.55 },
+          { dx: -1.10, dy:  0.35, dz: -1.00, rx: 1.42, ry: 0.70, rz: 1.32, intensity: 0.24, opacity: 0.55 }
+        ];
+
+        const sphereGeo = new THREE.SphereGeometry(1, 14, 10);
+        disposableGeos.push(sphereGeo);
+
+        cloudCorners.forEach((cc, cIdx) => {
+          const cGroup = new THREE.Group();
+          cGroup.position.set(cc.x, cc.y, cc.z);
+
+          const puffs = [];
+          puffSpecs.forEach((ps, pIdx) => {
+            const pMat = new THREE.MeshLambertMaterial({
+              color: pIdx === 0 ? theme.cloudCore : theme.cloudGlow,
+              emissive: new THREE.Color(pIdx < 2 ? theme.cloudCore : theme.cloudGlow),
+              emissiveIntensity: ps.intensity,
+              transparent: true,
+              opacity: ps.opacity
+            });
+            disposableMats.push(pMat);
+
+            const puffMesh = new THREE.Mesh(sphereGeo, pMat);
+            puffMesh.position.set(ps.dx, ps.dy, ps.dz);
+            puffMesh.scale.set(ps.rx, ps.ry, ps.rz);
+            cGroup.add(puffMesh);
+
+            puffs.push({
+              mesh: puffMesh,
+              mat: pMat,
+              basePos: new THREE.Vector3(ps.dx, ps.dy, ps.dz),
+              baseScale: new THREE.Vector3(ps.rx, ps.ry, ps.rz),
+              baseOpacity: ps.opacity,
+              phase: cIdx * 2.1 + pIdx * 0.85
+            });
+          });
+
+          // 雲團下方的「全息定位鎖定雙層方框」（平時隱藏，俯視 Stage 2 時隨雲團降落收束亮起！）
+          const lockGroup = new THREE.Group();
+          const makeLockSquare = (half, col) => {
+            const pts = [
+              new THREE.Vector3(-half, 0, -half),
+              new THREE.Vector3( half, 0, -half),
+              new THREE.Vector3( half, 0,  half),
+              new THREE.Vector3(-half, 0,  half)
+            ];
+            const g = new THREE.BufferGeometry().setFromPoints(pts);
+            const m = new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0 });
+            disposableGeos.push(g);
+            disposableMats.push(m);
+            lockGroup.add(new THREE.LineLoop(g, m));
+            return m;
+          };
+          const lockMatOuter = makeLockSquare(2.9, '#ffffff');
+          const lockMatInner = makeLockSquare(1.45, theme.baseOuter);
+          cGroup.add(lockGroup);
+
+          cloudsGroup.add(cGroup);
+          cloudEntries.push({
+            group: cGroup,
+            basePos: new THREE.Vector3(cc.x, cc.y, cc.z),
+            corner: cc.corner,
+            puffs,
+            lockGroup,
+            lockMatOuter,
+            lockMatInner
+          });
+        });
+
+        scene.add(cloudsGroup);
+        document.getElementById('telCount').textContent = String(SKYLINE_LAYOUT.length);
+      }
+
+      // =========================================================================
+      // 8.5 觸發 ~4.2 秒進場動畫
+      //     Phase A (0.0~0.7s): 雙層底座由中心向外點亮
+      //     Phase B (0.5~3.5s): 22 棟大樓依序從底部升起（頂緣附帶發光掃描環）
+      //     Phase C (3.0~4.2s): 三朵角落雲柔和淡入浮現
+      // =========================================================================
+      function triggerEntranceAnimation() {
+        state.introPlaying = true;
+        state.introElapsed = 0;
+
+        baseGroup.scale.set(0.05, 1, 0.05);
+        baseLineMaterials.forEach(m => { m.opacity = 0; });
+        if (basePulseMat) basePulseMat.opacity = 0;
+
+        buildingEntries.forEach(entry => {
+          entry.group.scale.y = 0.001;
+          entry.scanRing.visible = false;
+        });
+
+        cloudEntries.forEach(ce => {
+          ce.group.scale.setScalar(0.001);
+        });
+      }
+
+      // =========================================================================
+      // 9. 初始化 Three.js 場景、攝影機與高對比方向光
+      // =========================================================================
+      function initThree() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000);
+
+        camera = new THREE.PerspectiveCamera(42, state.width / Math.max(1, state.height), 0.5, 220);
+
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: false,
+          preserveDrawingBuffer: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(1);
+        renderer.setClearColor(0x000000, 1);
+
+        const ambient = new THREE.AmbientLight(0xffffff, 0.32);
+        scene.add(ambient);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+        keyLight.position.set(28, 34, 22);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+        rimLight.position.set(-24, 16, -26);
+        scene.add(rimLight);
+
+        buildCyberSkyline();
+      }
+
+      // =========================================================================
+      // 10. 自適應尺寸與 ASCII 解析度配置（標準 / 超精細）
+      // =========================================================================
+      function getDefaultDistance() {
+        const aspect = state.width / Math.max(1, state.height);
+        if (aspect < 0.72) return 56;
+        if (aspect < 1.05) return 48;
+        return 42;
+      }
+
+      function getTopDownDistance() {
+        const aspect = state.width / Math.max(1, state.height);
+        return aspect < 0.85 ? 52 : 42;
+      }
+
+      function resizeAll() {
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        asciiCanvas.width = Math.floor(state.width * state.dpr);
+        asciiCanvas.height = Math.floor(state.height * state.dpr);
+        asciiCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+        const isUltra = state.precision === 'ultra';
+        if (state.width >= 1024) {
+          state.fontSize = isUltra ? 8.2 : 11.2;
+          state.cellW = isUltra ? 5.1 : 7.0;
+          state.cellH = isUltra ? 8.2 : 11.2;
+        } else if (state.width >= 640) {
+          state.fontSize = isUltra ? 7.6 : 10.2;
+          state.cellW = isUltra ? 4.8 : 6.4;
+          state.cellH = isUltra ? 7.6 : 10.2;
+        } else {
+          state.fontSize = isUltra ? 6.8 : 9.0;
+          state.cellW = isUltra ? 4.3 : 5.6;
+          state.cellH = isUltra ? 6.8 : 9.0;
+        }
+
+        state.cols = Math.max(40, Math.floor(state.width / state.cellW));
+        state.rows = Math.max(24, Math.floor(state.height / state.cellH));
+
+        const glW = Math.min(state.cols * 2, 560);
+        const glH = Math.min(state.rows * 2, 340);
+        if (renderer && camera) {
+          renderer.setSize(glW, glH, false);
+          camera.aspect = state.width / Math.max(1, state.height);
+          camera.updateProjectionMatrix();
+        }
+
+        sampleCanvas.width = state.cols;
+        sampleCanvas.height = state.rows;
+        document.getElementById('telRes').textContent = `${state.cols}×${state.rows}`;
+
+        if (state.isQrLocked) {
+          state.targetDistance = getTopDownDistance();
+        }
+      }
+
+      // =========================================================================
+      // 11. 軌道相機補間與俯視掃碼切換（一鍵俯視 2.2 秒完整電影級過場）
+      // =========================================================================
+      function normalizeAngleNear(current, targetMod) {
+        const twoPi = Math.PI * 2;
+        return targetMod + Math.round((current - targetMod) / twoPi) * twoPi;
+      }
+
+      function startCameraTween(toYaw, toPitch, toDist, duration = 0.85) {
+        state.cameraTween = {
+          sYaw: state.yaw, sPitch: state.pitch, sDist: state.distance,
+          eYaw: toYaw, ePitch: toPitch, eDist: toDist,
+          elapsed: 0, duration
+        };
+      }
+
+      function enterTopDownQR() {
+        state.manualTopDown = true;
+        const alignedYaw = normalizeAngleNear(state.yaw, 0);
+        startCameraTween(alignedYaw, Math.PI / 2 - 0.0008, getTopDownDistance(), 2.2);
+        updateModeUI(true);
+      }
+
+      function returnTo3DView() {
+        state.manualTopDown = false;
+        startCameraTween(0.65, 0.45, getDefaultDistance(), 1.15);
+        updateModeUI(false);
+      }
+
+      function updateModeUI(locked) {
+        const icon = document.getElementById('modeIcon');
+        const text = document.getElementById('modeText');
+        const badge = document.getElementById('qrBadge');
+
+        if (locked) {
+          icon.textContent = '🏙️';
+          text.textContent = '返回 3D 摩天樓';
+          badge.classList.remove('opacity-0', '-translate-y-3');
+          badge.classList.add('opacity-100', 'translate-y-0');
+        } else {
+          icon.textContent = '🛰️';
+          text.textContent = '一鍵俯視掃碼';
+          badge.classList.add('opacity-0', '-translate-y-3');
+          badge.classList.remove('opacity-100', 'translate-y-0');
+        }
+      }
+
+      // =========================================================================
+      // 12. 即時 WebGL → 2D ASCII 後處理核心
+      // =========================================================================
+      function renderAsciiFromWebGL(alpha) {
+        if (alpha <= 0.01) return;
+
+        const cols = state.cols;
+        const rows = state.rows;
+
+        sampleCtx.drawImage(renderer.domElement, 0, 0, cols, rows);
+        const imgData = sampleCtx.getImageData(0, 0, cols, rows).data;
+
+        colorBucketMap.clear();
+        const rampMax = RAMP_LEN - 1;
+
+        for (let y = 0; y < rows; y++) {
+          const rowOff = y * cols;
+          for (let x = 0; x < cols; x++) {
+            const p = (rowOff + x) * 4;
+            const r = imgData[p];
+            const g = imgData[p + 1];
+            const b = imgData[p + 2];
+
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (lum < 11) continue;
+
+            const norm = Math.min(1, Math.pow(lum / 255, 0.78) * 1.18);
+            const charIdx = Math.max(1, Math.min(rampMax, Math.floor(norm * rampMax)));
+
+            const br = Math.min(255, (r * 1.18) | 0);
+            const bg = Math.min(255, (g * 1.18) | 0);
+            const bb = Math.min(255, (b * 1.18) | 0);
+            const colorKey = ((br >> 4) << 8) | ((bg >> 4) << 4) | (bb >> 4);
+
+            let bucket = colorBucketMap.get(colorKey);
+            if (!bucket) {
+              bucket = [];
+              colorBucketMap.set(colorKey, bucket);
+            }
+            bucket.push(x, y, charIdx);
+          }
+        }
+
+        const cw = state.cellW;
+        const ch = state.cellH;
+        const offX = (state.width - cols * cw) * 0.5 + cw * 0.5;
+        const offY = (state.height - rows * ch) * 0.5 + ch * 0.5;
+
+        asciiCtx.save();
+        asciiCtx.globalAlpha = alpha;
+        asciiCtx.font = `700 ${state.fontSize}px "JetBrains Mono", ui-monospace, monospace`;
+        asciiCtx.textAlign = 'center';
+        asciiCtx.textBaseline = 'middle';
+
+        colorBucketMap.forEach((arr, key) => {
+          asciiCtx.fillStyle = colorHexCache[key];
+          for (let i = 0; i < arr.length; i += 3) {
+            asciiCtx.fillText(
+              ASCII_RAMP[arr[i + 2]],
+              offX + arr[i] * cw,
+              offY + arr[i + 1] * ch
+            );
+          }
+        });
+
+        asciiCtx.restore();
+      }
+
+      // =========================================================================
+      // 13. 極微量 3D 空間細雨系統（每 1.0 ~ 3.0 秒僅降下 2 ~ 3 滴細雨＋落地水花）
+      // =========================================================================
+      function projectWorldToAsciiGrid(wx, wy, wz) {
+        tempVec3.set(wx, wy, wz).project(camera);
+        if (tempVec3.z > 1) return null;
+        const sx = (tempVec3.x * 0.5 + 0.5) * state.width;
+        const sy = (-tempVec3.y * 0.5 + 0.5) * state.height;
+        const gx = Math.round(sx / state.cellW) * state.cellW;
+        const gy = Math.round(sy / state.cellH) * state.cellH;
+        return { x: gx, y: gy };
+      }
+
+      function updateAndDrawAmbientRain(dt, fadeAlpha) {
+        const theme = THEMES[state.themeIdx];
+
+        if (fadeAlpha > 0.05 && !state.introPlaying) {
+          state.nextRainSpawnIn -= dt;
+          if (state.nextRainSpawnIn <= 0) {
+            // 嚴格控制在每 1.0 ~ 3.0 秒之間才觸發一次，且每次只降 2 ~ 3 滴
+            state.nextRainSpawnIn = 1.0 + Math.random() * 2.0;
+            const dropCount = 2 + (Math.random() < 0.5 ? 1 : 0);
+
+            for (let i = 0; i < dropCount; i++) {
+              const rx = (Math.random() - 0.5) * 24;
+              const rz = (Math.random() - 0.5) * 24;
+              // 判斷落點是否在大樓屋頂上，決定水花觸地高度
+              let hitY = 0.15;
+              for (let b = 0; b < SKYLINE_LAYOUT.length; b++) {
+                const bl = SKYLINE_LAYOUT[b];
+                if (Math.abs(rx - bl.x) <= bl.w * 0.55 && Math.abs(rz - bl.z) <= bl.d * 0.55) {
+                  hitY = Math.max(hitY, bl.h);
+                }
+              }
+              state.raindrops.push({
+                wx: rx,
+                wy: 22 + Math.random() * 5,
+                wz: rz,
+                targetY: hitY,
+                vy: 14 + Math.random() * 5
+              });
+            }
+          }
+        }
+
+        const ch = state.cellH;
+        asciiCtx.save();
+        asciiCtx.font = `600 ${state.fontSize}px "JetBrains Mono", ui-monospace, monospace`;
+        asciiCtx.textAlign = 'center';
+        asciiCtx.textBaseline = 'middle';
+
+        // 更新並繪製每滴細雨（由上而下 3 個柔和字元：. : |）
+        for (let i = state.raindrops.length - 1; i >= 0; i--) {
+          const d = state.raindrops[i];
+          d.wy -= d.vy * dt;
+
+          if (d.wy <= d.targetY) {
+            state.rainSplashes.push({
+              wx: d.wx,
+              wy: d.targetY,
+              wz: d.wz,
+              life: 0.35,
+              maxLife: 0.35
+            });
+            state.raindrops.splice(i, 1);
+            continue;
+          }
+
+          if (fadeAlpha > 0.05) {
+            const pt = projectWorldToAsciiGrid(d.wx, d.wy, d.wz);
+            if (pt) {
+              const trail = ['|', ':', '.'];
+              const alphas = [0.72, 0.45, 0.24];
+              for (let k = 0; k < 3; k++) {
+                asciiCtx.fillStyle = k === 0 ? '#e0f2fe' : theme.rainColor;
+                asciiCtx.globalAlpha = fadeAlpha * alphas[k];
+                asciiCtx.fillText(trail[k], pt.x, pt.y - k * ch);
+              }
+            }
+          }
+        }
+
+        // 繪製落地瞬間微光水花（· -> + -> .，持續 ~0.35s）
+        for (let i = state.rainSplashes.length - 1; i >= 0; i--) {
+          const sp = state.rainSplashes[i];
+          sp.life -= dt;
+          if (sp.life <= 0) {
+            state.rainSplashes.splice(i, 1);
+            continue;
+          }
+          if (fadeAlpha > 0.05) {
+            const pt = projectWorldToAsciiGrid(sp.wx, sp.wy, sp.wz);
+            if (pt) {
+              const progress = 1 - sp.life / sp.maxLife; // 0 -> 1
+              const chSym = progress < 0.33 ? '·' : (progress < 0.68 ? '+' : '.');
+              asciiCtx.fillStyle = '#e0f2fe';
+              asciiCtx.globalAlpha = fadeAlpha * (1 - progress) * 0.78;
+              asciiCtx.fillText(chSym, pt.x, pt.y);
+            }
+          }
+        }
+
+        asciiCtx.restore();
+      }
+
+      // =========================================================================
+      // 14. 三階段俯視過場與高對比 QR Code 渲染
+      //     Stage 1 (0.00 -> 0.45): 水平 ASCII 雷射掃描線橫掃城市
+      //     Stage 2 (0.35 -> 0.80): 三雲收束成 `回` 定位方框 ＋ 內部矩陣字元閃爍解碼
+      //     Stage 3 (0.80 -> 1.00): 鎖定純白 4 格靜音邊框與銳利純黑可掃描 QR Code
+      // =========================================================================
+      function renderCinematicQRTransition(trans, timeSec) {
+        if (trans <= 0.02 || state.qrSize === 0) return;
+
+        const theme = THEMES[state.themeIdx];
+        const s1 = clamp01(trans / 0.45);
+        const s2 = clamp01((trans - 0.35) / 0.45);
+        const s3 = clamp01((trans - 0.80) / 0.20);
+
+        const minSide = Math.min(state.width, state.height);
+        const totalBoxPx = minSide * (state.width < 640 ? 0.78 : 0.64);
+        const count = state.qrSize;
+        const quietModules = 4; // ISO 標準 4 格純白靜音邊框
+        const modPx = totalBoxPx / (count + quietModules * 2);
+        const qrSpanPx = modPx * count;
+        const halfSpan = qrSpanPx * 0.5;
+        const finderSpan = modPx * 7;
+        const startX = -halfSpan;
+        const startY = -halfSpan;
+
+        const isFinderModule = (r, c) =>
+          (r < 7 && c < 7) ||
+          (r < 7 && c >= count - 7) ||
+          (r >= count - 7 && c < 7);
+
+        // --- Stage 1: 明亮水平 ASCII 雷射掃描線由上而下橫掃整座城市 ---
+        if (s1 > 0.02 && s3 < 0.85) {
+          const scanAlpha = Math.sin(s1 * Math.PI) * (1 - s3);
+          if (scanAlpha > 0.02) {
+            const sweepY = state.height * (0.14 + s1 * 0.72);
+            const beamLeft = state.width * 0.5 - totalBoxPx * 0.62;
+            const beamW = totalBoxPx * 1.24;
+
+            asciiCtx.save();
+            asciiCtx.globalAlpha = scanAlpha * 0.92;
+            asciiCtx.shadowColor = theme.baseOuter;
+            asciiCtx.shadowBlur = 18;
+
+            const grad = asciiCtx.createLinearGradient(beamLeft, sweepY, beamLeft + beamW, sweepY);
+            grad.addColorStop(0, 'rgba(0, 245, 255, 0)');
+            grad.addColorStop(0.15, theme.baseOuter);
+            grad.addColorStop(0.5, '#ffffff');
+            grad.addColorStop(0.85, theme.baseOuter);
+            grad.addColorStop(1, 'rgba(0, 245, 255, 0)');
+            asciiCtx.fillStyle = grad;
+            asciiCtx.fillRect(beamLeft, sweepY - 1.5, beamW, 3);
+
+            // 沿著雷射線顯示 ASCII 掃描字元列
+            asciiCtx.font = `700 ${state.fontSize}px "JetBrains Mono", ui-monospace, monospace`;
+            asciiCtx.textAlign = 'center';
+            asciiCtx.textBaseline = 'middle';
+            asciiCtx.fillStyle = '#ffffff';
+            const stepX = Math.max(10, state.cellW * 1.6);
+            for (let x = beamLeft + stepX; x < beamLeft + beamW - stepX; x += stepX) {
+              const ch = ((Math.floor(x + timeSec * 40)) % 2 === 0) ? '=' : '-';
+              asciiCtx.fillText(ch, x, sweepY - 9);
+            }
+            asciiCtx.restore();
+          }
+        }
+
+        if (s2 <= 0.01) return;
+
+        asciiCtx.save();
+        asciiCtx.translate(state.width * 0.5, state.height * 0.5);
+        const residualYaw = ((state.yaw % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+        asciiCtx.rotate(residualYaw * (1 - s3));
+
+        // --- Stage 3: 純白 4 格靜音邊框底板平滑浮現 ---
+        if (s3 > 0.01) {
+          asciiCtx.save();
+          asciiCtx.globalAlpha = s3;
+          asciiCtx.shadowColor = 'rgba(0, 245, 255, 0.42)';
+          asciiCtx.shadowBlur = 26;
+          asciiCtx.fillStyle = '#ffffff';
+          asciiCtx.beginPath();
+          asciiCtx.roundRect(-totalBoxPx * 0.5, -totalBoxPx * 0.5, totalBoxPx, totalBoxPx, 14);
+          asciiCtx.fill();
+          asciiCtx.restore();
+        }
+
+        // --- Stage 2 -> 3: 內部資料區由 Matrix 解碼閃爍字元 (0 1 # @ %) 收斂為精確 QR 模組 ---
+        const drawW = modPx + 0.45;
+        const decodeFontPx = Math.max(7, Math.floor(modPx * 0.92));
+        asciiCtx.font = `800 ${decodeFontPx}px "JetBrains Mono", ui-monospace, monospace`;
+        asciiCtx.textAlign = 'center';
+        asciiCtx.textBaseline = 'middle';
+
+        const flickerTick = Math.floor(timeSec * 16);
+
+        for (let r = 0; r < count; r++) {
+          const row = state.qrModules[r];
+          for (let c = 0; c < count; c++) {
+            if (!row[c] || isFinderModule(r, c)) continue;
+
+            // 由外向內波紋解碼順序
+            const normDist = Math.hypot(c - count * 0.5, r - count * 0.5) / (count * 0.72);
+            const cellProg = clamp01(s2 * 1.45 - normDist * 0.48);
+            if (cellProg <= 0.02) continue;
+
+            const px = startX + c * modPx;
+            const py = startY + r * modPx;
+
+            // Stage 2 期間顯示 Matrix 解碼字元閃爍，隨後漸變為純黑方塊
+            if (s3 < 0.96) {
+              asciiCtx.globalAlpha = cellProg * (1 - s3);
+              if (cellProg < 0.65) {
+                const idx = (r * 31 + c * 17 + flickerTick) % MATRIX_DECODE_CHARS.length;
+                asciiCtx.fillStyle = theme.baseOuter;
+                asciiCtx.fillText(MATRIX_DECODE_CHARS[idx], px + modPx * 0.5, py + modPx * 0.5);
+              } else {
+                asciiCtx.fillStyle = theme.cloudCore;
+                asciiCtx.fillRect(px + modPx * 0.1, py + modPx * 0.1, modPx * 0.8, modPx * 0.8);
+              }
+            }
+
+            if (s3 > 0.02) {
+              asciiCtx.globalAlpha = s3;
+              asciiCtx.fillStyle = '#000000';
+              asciiCtx.fillRect(px, py, drawW, drawW);
+            }
+          }
+        }
+
+        // --- Stage 2 -> 3: 三個 QR 定位角（三朵雲降落收束為 `回` 同心發光鎖定方框） ---
+        const finderOrigins = [
+          { r0: 0, c0: 0 },
+          { r0: 0, c0: count - 7 },
+          { r0: count - 7, c0: 0 }
+        ];
+
+        const tightenScale = 1 + (1 - easeOutCubic(s2)) * 0.42;
+
+        finderOrigins.forEach(({ r0, c0 }) => {
+          const fx = startX + c0 * modPx;
+          const fy = startY + r0 * modPx;
+          const fcx = fx + finderSpan * 0.5;
+          const fcy = fy + finderSpan * 0.5;
+
+          // 雲朵收束而成的同心發光鎖定方框 (`回`)
+          if (s3 < 0.98) {
+            asciiCtx.save();
+            asciiCtx.translate(fcx, fcy);
+            asciiCtx.scale(tightenScale, tightenScale);
+            asciiCtx.globalAlpha = clamp01(s2 * 1.4) * (1 - s3 * 0.9);
+            asciiCtx.strokeStyle = theme.baseOuter;
+            asciiCtx.lineWidth = 2.4;
+            asciiCtx.shadowColor = theme.baseOuter;
+            asciiCtx.shadowBlur = 16;
+            asciiCtx.strokeRect(-finderSpan * 0.5, -finderSpan * 0.5, finderSpan, finderSpan);
+            asciiCtx.strokeStyle = '#ffffff';
+            asciiCtx.lineWidth = 1.6;
+            asciiCtx.strokeRect(-finderSpan * 0.24, -finderSpan * 0.24, finderSpan * 0.48, finderSpan * 0.48);
+            asciiCtx.restore();
+          }
+
+          // 標準 7×7 定位角模組
+          for (let dr = 0; dr < 7; dr++) {
+            for (let dc = 0; dc < 7; dc++) {
+              if (!state.qrModules[r0 + dr][c0 + dc]) continue;
+              const px = fx + dc * modPx;
+              const py = fy + dr * modPx;
+
+              if (s3 < 0.96) {
+                asciiCtx.globalAlpha = clamp01(s2 * 1.35) * (1 - s3);
+                asciiCtx.fillStyle = '#a5f3fc';
+                asciiCtx.fillRect(px, py, drawW, drawW);
+              }
+              if (s3 > 0.02) {
+                asciiCtx.globalAlpha = s3;
+                asciiCtx.fillStyle = '#000000';
+                asciiCtx.fillRect(px, py, drawW, drawW);
+              }
+            }
+          }
+        });
+
+        // --- Stage 3 鎖定完成瞬間的簡短四角瞄準閃光（不干擾 QR 掃描） ---
+        if (state.lockFlashTimer > 0) {
+          const flAlpha = clamp01(state.lockFlashTimer / 0.65);
+          const pad = totalBoxPx * 0.5 + 8;
+          const arm = 18;
+          asciiCtx.save();
+          asciiCtx.globalAlpha = flAlpha;
+          asciiCtx.strokeStyle = '#34d399';
+          asciiCtx.lineWidth = 2.6;
+          [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+            asciiCtx.beginPath();
+            asciiCtx.moveTo(sx * pad, sy * (pad - arm));
+            asciiCtx.lineTo(sx * pad, sy * pad);
+            asciiCtx.lineTo(sx * (pad - arm), sy * pad);
+            asciiCtx.stroke();
+          });
+          asciiCtx.restore();
+        }
+
+        asciiCtx.restore();
+      }
+
+      // =========================================================================
+      // 15. 主動畫迴圈（整合進場動畫、三雲漂浮、三階段俯視過場與 3D 稀疏微雨）
+      // =========================================================================
+      let lastTs = performance.now();
+
+      function animate(now) {
+        const dt = Math.min((now - lastTs) / 1000, 0.05);
+        lastTs = now;
+        const timeSec = now / 1000;
+
+        // 1) 更新軌道相機與自動旋轉
+        if (state.cameraTween) {
+          const tw = state.cameraTween;
+          tw.elapsed += dt;
+          const t = clamp01(tw.elapsed / tw.duration);
+          const ease = easeInOutCubic(t);
+          state.yaw = tw.sYaw + (tw.eYaw - tw.sYaw) * ease;
+          state.pitch = tw.sPitch + (tw.ePitch - tw.sPitch) * ease;
+          state.distance = tw.sDist + (tw.eDist - tw.sDist) * ease;
+          state.targetYaw = state.yaw;
+          state.targetPitch = state.pitch;
+          state.targetDistance = state.distance;
+          if (t >= 1) state.cameraTween = null;
+        } else {
+          // 仰角超過 78° (1.361 rad) 時自動吸附正俯視鎖定掃碼
+          const inAutoLockZone = state.targetPitch >= 1.361 || state.manualTopDown;
+          if (inAutoLockZone && !state.isDragging) {
+            state.targetPitch = Math.PI / 2 - 0.0008;
+            state.targetYaw = normalizeAngleNear(state.targetYaw, 0);
+            state.targetDistance += (getTopDownDistance() - state.targetDistance) * Math.min(1, dt * 4.5);
+          } else if (state.autoRotate && !state.isDragging && !inAutoLockZone && state.pitch < 0.92) {
+            state.targetYaw += dt * 0.22;
+          } else if (state.pitch >= 0.92 && !state.isDragging && !inAutoLockZone) {
+            // 手動拉進 Stage 1 (52°+) 時自動朝正北 0° 微幅對齊，增強俯視對準感
+            const alignedYaw = normalizeAngleNear(state.targetYaw, 0);
+            state.targetYaw += (alignedYaw - state.targetYaw) * Math.min(1, dt * 3.5);
+          }
+
+          const damp = Math.min(1, dt * 9.0);
+          state.yaw += (state.targetYaw - state.yaw) * damp;
+          state.pitch += (state.targetPitch - state.pitch) * damp;
+          state.distance += (state.targetDistance - state.distance) * damp;
+        }
+
+        // 2) 進場動畫推進 (0.0s ~ 4.2s)
+        if (state.introPlaying) {
+          state.introElapsed += dt;
+          if (state.introElapsed >= state.introDuration) {
+            state.introElapsed = state.introDuration;
+            state.introPlaying = false;
+          }
+        }
+        const introT = state.introElapsed;
+
+        // 3) 計算連續俯視過場進度 trans (52° -> 86° 映射為 0.0 -> 1.0)
+        const pitchDeg = (state.pitch * 180) / Math.PI;
+        const trans = clamp01((pitchDeg - 52) / 34);
+        state.transition = trans;
+
+        const stage1 = clamp01(trans / 0.45);
+        const stage2 = clamp01((trans - 0.35) / 0.45);
+        const stage3 = clamp01((trans - 0.80) / 0.20);
+
+        const shouldLock = trans >= 0.85 || state.manualTopDown;
+        if (shouldLock !== state.isQrLocked) {
+          state.isQrLocked = shouldLock;
+          if (shouldLock) state.lockFlashTimer = 0.65;
+          updateModeUI(shouldLock);
+        }
+        if (state.lockFlashTimer > 0) state.lockFlashTimer = Math.max(0, state.lockFlashTimer - dt);
+
+        // 4) 更新 Phase A (0.0s ~ 0.7s) 雙層正方形底座由中心向外點亮 + Stage 1 網格增亮
+        const baseProg = state.introPlaying ? easeOutCubic(clamp01(introT / 0.70)) : 1.0;
+        const baseScale = 0.08 + baseProg * 0.92;
+        baseGroup.scale.set(baseScale, 1, baseScale);
+
+        const baseOpacity = baseProg * (1 - stage3 * 0.9);
+        for (let i = 0; i < baseLineMaterials.length; i++) {
+          baseLineMaterials[i].opacity = baseOpacity;
+        }
+        if (baseGridMat) {
+          // Stage 1 期間增強底座網格亮度
+          baseGridMat.opacity = clamp01(baseProg * (0.65 + stage1 * 0.35)) * (1 - stage3);
+        }
+        if (basePulseLoop && basePulseMat) {
+          if (state.introPlaying && introT < 0.85) {
+            const pT = clamp01(introT / 0.80);
+            const pScale = 0.1 + easeOutCubic(pT) * 1.05;
+            basePulseLoop.scale.set(pScale, 1, pScale);
+            basePulseMat.opacity = Math.sin(pT * Math.PI);
+          } else {
+            basePulseMat.opacity = 0;
+          }
+        }
+
+        // 5) 更新 Phase B (0.5s ~ 3.5s) 22 棟摩天大樓由內而外依序升起 ＋ 頂緣發光掃描構築環
+        //    同時與 Stage 1 俯視壓縮無縫疊加
+        const compressFactor = Math.max(0.002, 1 - easeOutCubic(stage1) * 0.998);
+
+        for (let i = 0; i < buildingEntries.length; i++) {
+          const entry = buildingEntries[i];
+          const delay = 0.50 + entry.rank * 0.105; // rank 0..21 -> 0.50s .. 2.71s，最後一棟於 ~3.46s 完成
+          const riseDuration = 0.75;
+          const localT = state.introPlaying ? clamp01((introT - delay) / riseDuration) : 1.0;
+          const riseEase = easeOutCubic(localT);
+
+          const finalYScale = Math.max(0.001, riseEase * compressFactor);
+          entry.group.scale.y = finalYScale;
+
+          // 升起過程中於大樓頂部顯示明亮的水平構築掃描環
+          if (state.introPlaying && localT > 0.01 && localT < 0.995) {
+            entry.scanRing.visible = true;
+            entry.scanRing.position.y = Math.max(0.25, entry.totalHeight * riseEase);
+            entry.ringMat.opacity = Math.sin(localT * Math.PI) * 0.95;
+          } else {
+            entry.scanRing.visible = false;
+          }
+        }
+
+        // 6) 更新 Phase C (3.0s ~ 4.2s) 三朵角落雲柔和淡入 ＋ Stage 2 降落收束鎖定至三個 QR 定位角
+        const cloudIntro = state.introPlaying ? easeOutCubic(clamp01((introT - 3.0) / 1.2)) : 1.0;
+        const descentEase = easeInOutCubic(stage2);
+
+        for (let i = 0; i < cloudEntries.length; i++) {
+          const ce = cloudEntries[i];
+          const hoverWeight = 1 - stage2;
+          const bobY = Math.sin(timeSec * 1.35 + i * 2.1) * 0.48 * hoverWeight;
+          const driftX = Math.cos(timeSec * 0.8 + i * 1.6) * 0.30 * hoverWeight;
+          const driftZ = Math.sin(timeSec * 0.7 + i * 1.9) * 0.22 * hoverWeight;
+
+          // 對應俯視 QR Code 三個定位角中心 (-8.8, 0.35, -8.8) 等
+          const targetX = ce.corner === 'TR' ? 8.8 : -8.8;
+          const targetZ = ce.corner === 'BL' ? 8.8 : -8.8;
+          const targetY = 0.35;
+
+          ce.group.position.set(
+            (ce.basePos.x + driftX) * (1 - descentEase) + targetX * descentEase,
+            (ce.basePos.y + bobY) * (1 - descentEase) + targetY * descentEase,
+            (ce.basePos.z + driftZ) * (1 - descentEase) + targetZ * descentEase
+          );
+
+          // 雲團在進場時柔和放大，在 Stage 2 降落時壓平並向中心收緊
+          const tighten = 1 - descentEase * 0.35;
+          const flatY = Math.max(0.06, 1 - descentEase * 0.94);
+          ce.group.scale.set(cloudIntro * tighten, cloudIntro * flatY, cloudIntro * tighten);
+
+          for (let p = 0; p < ce.puffs.length; p++) {
+            const pf = ce.puffs[p];
+            const breathe = 1 + Math.sin(timeSec * 1.7 + pf.phase) * 0.05 * hoverWeight;
+            pf.mesh.scale.set(pf.baseScale.x * breathe, pf.baseScale.y * breathe, pf.baseScale.z * breathe);
+            // 降落收束過程將鬆散雲霧漸漸轉化為銳利鎖定方框
+            pf.mat.opacity = pf.baseOpacity * cloudIntro * (1 - stage2 * 0.82) * (1 - stage3);
+          }
+
+          // 3D 全息定位方框在 Stage 2 隨雲朵降落時點亮並收緊
+          const lockVis = Math.sin(stage2 * Math.PI) * (1 - stage3);
+          const lockScale = 1.45 - descentEase * 0.45;
+          ce.lockGroup.scale.set(lockScale, 1, lockScale);
+          ce.lockMatOuter.opacity = lockVis * 0.95;
+          ce.lockMatInner.opacity = lockVis * 0.95;
+        }
+
+        // 7) 屋頂信標燈緩慢閃爍
+        for (let i = 0; i < beacons.length; i++) {
+          const b = beacons[i];
+          const pulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(timeSec * 3.2 + b.phase));
+          b.mat.color.copy(b.baseColor).multiplyScalar(pulse);
+        }
+
+        // 8) 更新 Three.js 攝影機位置
+        const lookY = 5.4 * (1 - stage1 * 0.94);
+        const horiz = state.distance * Math.cos(state.pitch);
+        camera.position.set(
+          Math.sin(state.yaw) * horiz,
+          lookY + state.distance * Math.sin(state.pitch),
+          Math.cos(state.yaw) * horiz
+        );
+        camera.lookAt(0, lookY, 0);
+
+        // 9) 清除純黑背景 -> WebGL 渲染轉 2D ASCII -> 3D 稀疏細雨 -> 三階段 QR 過場
+        asciiCtx.fillStyle = '#000000';
+        asciiCtx.fillRect(0, 0, state.width, state.height);
+
+        const asciiAlpha = Math.max(0, 1 - stage3 * 0.96);
+        if (asciiAlpha > 0.01) {
+          renderer.render(scene, camera);
+          renderAsciiFromWebGL(asciiAlpha);
+        }
+
+        // 極微量微雨在接近俯視 QR 模式時平滑淡出
+        const rainFade = clamp01(1 - trans * 2.4);
+        updateAndDrawAmbientRain(dt, rainFade);
+
+        // 三階段俯視過場與可掃描 QR Code
+        if (trans > 0.02) {
+          renderCinematicQRTransition(trans, timeSec);
+        }
+
+        // 10) 更新左下角終端機遙測狀態
+        if (timeSec - state.lastHudTime > 0.1) {
+          state.lastHudTime = timeSec;
+          document.getElementById('telPitch').textContent = `${pitchDeg.toFixed(1)}°`;
+          const telMode = document.getElementById('telMode');
+          if (state.introPlaying) {
+            const pct = Math.round((introT / state.introDuration) * 100);
+            telMode.textContent = `城市構築進場 (${pct}%)`;
+            telMode.className = 'text-cyan-300 font-bold';
+          } else if (stage3 >= 0.85) {
+            telMode.textContent = '俯視掃碼就緒';
+            telMode.className = 'text-amber-300 font-bold';
+          } else if (trans > 0.05) {
+            telMode.textContent = `三雲鎖定過場 (${Math.round(trans * 100)}%)`;
+            telMode.className = 'text-sky-300 font-bold';
+          } else {
+            telMode.textContent = '3D 摩天樓群';
+            telMode.className = 'text-emerald-400 font-bold';
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      // =========================================================================
+      // 16. 滑鼠與觸控 360° 軌道互動
+      // =========================================================================
+      asciiCanvas.addEventListener('mousedown', e => {
+        state.isDragging = true;
+        state.cameraTween = null;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+
+        state.targetYaw -= dx * 0.0072;
+        state.targetPitch = Math.max(0.14, Math.min(Math.PI / 2 - 0.0008, state.targetPitch + dy * 0.0072));
+        if (state.targetPitch < 1.25) state.manualTopDown = false;
+      });
+
+      window.addEventListener('mouseup', () => { state.isDragging = false; });
+
+      asciiCanvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        state.cameraTween = null;
+        state.targetDistance = Math.max(24, Math.min(82, state.targetDistance + e.deltaY * 0.032));
+      }, { passive: false });
+
+      asciiCanvas.addEventListener('touchstart', e => {
+        state.cameraTween = null;
+        if (e.touches.length === 1) {
+          state.isDragging = true;
+          state.lastX = e.touches[0].clientX;
+          state.lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          state.isDragging = false;
+          state.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      asciiCanvas.addEventListener('touchmove', e => {
+        e.preventDefault();
+        if (e.touches.length === 1 && state.isDragging) {
+          const dx = e.touches[0].clientX - state.lastX;
+          const dy = e.touches[0].clientY - state.lastY;
+          state.lastX = e.touches[0].clientX;
+          state.lastY = e.touches[0].clientY;
+
+          state.targetYaw -= dx * 0.0085;
+          state.targetPitch = Math.max(0.14, Math.min(Math.PI / 2 - 0.0008, state.targetPitch + dy * 0.0085));
+          if (state.targetPitch < 1.25) state.manualTopDown = false;
+        } else if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (state.pinchDist > 0) {
+            state.targetDistance = Math.max(24, Math.min(82, state.targetDistance + (state.pinchDist - d) * 0.14));
+          }
+          state.pinchDist = d;
+        }
+      }, { passive: false });
+
+      asciiCanvas.addEventListener('touchend', () => {
+        state.isDragging = false;
+        state.pinchDist = 0;
+      });
+
+      // =========================================================================
+      // 17. UI 控制項事件綁定
+      // =========================================================================
+      const urlInput = document.getElementById('urlInput');
+      const panelBody = document.getElementById('panelBody');
+      const btnTogglePanel = document.getElementById('btnTogglePanel');
+
+      function syncPanel() {
+        panelBody.classList.toggle('hidden', !state.panelOpen);
+        btnTogglePanel.textContent = state.panelOpen ? '收合 ▲' : '展開 ▼';
+      }
+
+      btnTogglePanel.addEventListener('click', () => {
+        state.panelOpen = !state.panelOpen;
+        syncPanel();
+      });
+
+      function applyUrl() {
+        const val = urlInput.value.trim();
+        if (!val) {
+          showToast('⚠️ 請輸入有效的作品集網址', true);
+          return;
+        }
+        if (generateQR(val)) {
+          if (!state.isQrLocked && !state.manualTopDown) {
+            triggerEntranceAnimation();
+          }
+          showToast('⚡ QR Code 已更新！俯視即可掃描');
+        }
+      }
+
+      document.getElementById('btnApplyUrl').addEventListener('click', applyUrl);
+      urlInput.addEventListener('keydown', e => { if (e.key === 'Enter') applyUrl(); });
+
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.themeIdx = Number(btn.getAttribute('data-theme'));
+          document.querySelectorAll('.theme-btn').forEach(b => {
+            b.classList.toggle('active', Number(b.getAttribute('data-theme')) === state.themeIdx);
+          });
+          buildCyberSkyline();
+          showToast(`🎨 已切換色盤：【${THEMES[state.themeIdx].name}】`);
+        });
+      });
+
+      document.getElementById('btnModeToggle').addEventListener('click', () => {
+        if (state.isQrLocked || state.manualTopDown) returnTo3DView();
+        else enterTopDownQR();
+      });
+
+      document.getElementById('btnReplayIntro').addEventListener('click', () => {
+        if (state.isQrLocked || state.manualTopDown) {
+          returnTo3DView();
+        }
+        triggerEntranceAnimation();
+        showToast('🎬 重新播放賽博城市構築進場動畫');
+      });
+
+      document.getElementById('btnAutoRotate').addEventListener('click', () => {
+        state.autoRotate = !state.autoRotate;
+        document.getElementById('rotText').textContent = state.autoRotate ? '暫停旋轉' : '繼續旋轉';
+      });
+
+      document.getElementById('btnPrecision').addEventListener('click', () => {
+        state.precision = state.precision === 'standard' ? 'ultra' : 'standard';
+        document.getElementById('precText').textContent = state.precision === 'ultra' ? '字元精度：超精細' : '字元精度：標準';
+        resizeAll();
+        showToast(state.precision === 'ultra' ? '🔠 已切換為【超精細 ASCII 密度】' : '🔠 已切換為【標準 ASCII 密度】');
+      });
+
+      window.addEventListener('resize', resizeAll);
+
+      // =========================================================================
+      // 18. 啟動初始化
+      // =========================================================================
+      window.onload = () => {
+        try {
+          if (typeof THREE === 'undefined') {
+            showToast('⚠️ Three.js 載入失敗，請確認網路連線', true);
+            return;
+          }
+          const params = new URLSearchParams(window.location.search);
+          const qUrl = params.get('url');
+          if (qUrl) {
+            state.url = qUrl;
+            urlInput.value = qUrl;
+          }
+
+          syncPanel();
+          initThree();
+          resizeAll();
+          triggerEntranceAnimation();
+
+          const defDist = getDefaultDistance();
+          state.distance = defDist;
+          state.targetDistance = defDist;
+
+          generateQR(state.url);
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('初始化失敗:', err);
+          showToast('⚠️ 系統初始化發生錯誤，請重新整理頁面', true);
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
