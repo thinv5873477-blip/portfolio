@@ -443,8 +443,8 @@
             grid[7][8] = ((fmt >> 8) & 1) ? 1 : -1;
             for (let i = 9; i <= 14; i++) grid[14 - i][8] = ((fmt >> i) & 1) ? 1 : -1;
 
-            for (let i = 0; i <= 7; i++) grid[8][N - 1 - i] = ((fmt >> (14 - i)) & 1) ? 1 : -1;
-            for (let i = 0; i <= 6; i++) grid[N - 1 - i][8] = ((fmt >> i) & 1) ? 1 : -1;
+            for (let i = 0; i <= 7; i++) grid[8][N - 1 - i] = ((fmt >> i) & 1) ? 1 : -1;
+            for (let i = 0; i <= 6; i++) grid[N - 1 - i][8] = ((fmt >> (14 - i)) & 1) ? 1 : -1;
 
             if (ver >= 7) {
               const vi = VERSION_INFO[ver];
@@ -712,7 +712,7 @@
       // =========================================================================
       function generateQR(urlText) {
         try {
-          const clean = (urlText || '').trim() || 'https://github.com';
+          const clean = (urlText || '').trim() || 'https://github.com/thinv5873477-blip';
           const res = OfflineQR.encode(clean);
           state.url = clean;
           state.qrSize = res.size;
