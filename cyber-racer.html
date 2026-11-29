@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CYBER RACER 3D // 賽博疾速閃避與 AI 自動駕駛展示</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body {
+      background: #040711;
+      color: #f8fafc;
+      font-family: "JetBrains Mono", "Consolas", "Noto Sans TC", sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    #gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+    /* 頂部儀表板 */
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+    .stat-box {
+      background: rgba(10, 16, 32, 0.82);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      border-radius: 12px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    .stat-label { font-size: 11px; color: #94a3b8; letter-spacing: 0.8px; }
+    .stat-value { font-size: 22px; font-weight: 800; color: #22d3ee; margin-top: 2px; }
+    .stat-sub { font-size: 11px; color: #fbbf24; margin-top: 2px; }
+
+    /* AI 代理控制面板 */
+    .ai-panel {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .ai-btn {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    }
+    .ai-btn.active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.25));
+      border-color: #34d399;
+      color: #6ee7b7;
+      box-shadow: 0 0 20px rgba(52, 211, 153, 0.3);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .ai-btn.active .dot {
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+    .ai-telemetry {
+      background: rgba(10, 16, 32, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 11px;
+      color: #94a3b8;
+      text-align: right;
+      line-height: 1.5;
+    }
+
+    /* 中央開始與結束遮罩 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(4, 7, 17, 0.78);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    .overlay.hidden { display: none; }
+    .title-badge {
+      background: rgba(34, 211, 238, 0.15);
+      color: #22d3ee;
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .overlay h1 {
+      font-size: clamp(28px, 5vw, 44px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      background: linear-gradient(90deg, #22d3ee, #f472b6, #facc15);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+    }
+    .overlay p {
+      color: #cbd5e1;
+      font-size: 14px;
+      max-width: 460px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .start-btn {
+      background: linear-gradient(135deg, #22d3ee, #0284c7);
+      color: #04101d;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 36px;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 12px 30px rgba(34, 211, 238, 0.35);
+      transition: transform 0.15s ease;
+    }
+    .start-btn:hover { transform: scale(1.04); }
+    .controls-hint {
+      margin-top: 18px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    /* 底部操作提示與返回作品集 */
+    .hud-bottom {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .back-link {
+      pointer-events: auto;
+      text-decoration: none;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #e2e8f0;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .back-link:hover { border-color: #22d3ee; color: #22d3ee; }
+    .mobile-keys {
+      pointer-events: auto;
+      display: flex;
+      gap: 12px;
+    }
+    .touch-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #22d3ee;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .touch-btn:active { background: rgba(34, 211, 238, 0.3); }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 頂部數據與 AI 代理開關 -->
+  <div class="hud-top">
+    <div class="stat-box">
+      <div class="stat-label">SCORE // 積分里程</div>
+      <div class="stat-value" id="scoreVal">0</div>
+      <div class="stat-sub" id="speedVal">速度: 1.0x | 能量: 0</div>
+    </div>
+
+    <div class="ai-panel">
+      <button class="ai-btn" id="aiToggleBtn">
+        <span class="dot"></span>
+        <span id="aiBtnText">AI 自動駕駛：關閉</span>
+      </button>
+      <div class="ai-telemetry" id="aiTelemetry">
+        決策狀態: 手動駕駛中<br>
+        車道風險評估: [ 0.0 | 0.0 | 0.0 ]
+      </div>
+    </div>
+  </div>
+
+  <!-- 開始與結束畫面 -->
+  <div class="overlay" id="overlay">
+    <span class="title-badge">THREE.JS 3D ARCADE // AI AGENT DEMO</span>
+    <h1 id="overlayTitle">CYBER RACER 3D</h1>
+    <p id="overlayDesc">穿梭於賽博霓虹光軌，閃避紅色高能路障並收集金色能源核心。隨時可點擊右上角開啟「AI 自動駕駛代理」，觀看即時車道風險評估演算法自動接管駕駛。</p>
+    <button class="start-btn" id="startBtn">啟動引擎開始挑戰</button>
+    <div class="controls-hint">電腦操作：方向鍵 ← / → 或 A / D 切換車道 ｜ 手機操作：點擊畫面左右側按鈕</div>
+  </div>
+
+  <!-- 底部操作列 -->
+  <div class="hud-bottom">
+    <a class="back-link" href="./index.html">← 返回 3D 作品集首頁</a>
+    <div class="mobile-keys">
+      <button class="touch-btn" id="btnLeft">◀</button>
+      <button class="touch-btn" id="btnRight">▶</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Three.js 3D 場景與賽博燈光初始化
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040711);
+    scene.fog = new THREE.FogExp2(0x040711, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 160);
+    camera.position.set(0, 4.4, 8.5);
+    camera.lookAt(0, 1.2, -12);
+
+    const ambientLight = new THREE.AmbientLight(0x38bdf8, 0.65);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(6, 15, 10);
+    scene.add(dirLight);
+
+    // =========================================================================
+    // 2. 賽道網格、霓虹邊線與兩側摩天樓群
+    // =========================================================================
+    const LANE_WIDTH = 3.2;
+    const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+
+    // 賽道底板
+    const roadGeo = new THREE.PlaneGeometry(11.5, 220);
+    const roadMat = new THREE.MeshStandardMaterial({
+      color: 0x090f22,
+      roughness: 0.4,
+      metalness: 0.7
+    });
+    const road = new THREE.Mesh(roadGeo, roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.z = -90;
+    scene.add(road);
+
+    // 發光車道分隔線與護欄
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const railMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+    [-1.6, 1.6].forEach(x => {
+      const divider = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 220), lineMat);
+      divider.rotation.x = -Math.PI / 2;
+      divider.position.set(x, 0.02, -90);
+      scene.add(divider);
+    });
+    [-5.6, 5.6].forEach(x => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.35, 220), railMat);
+      rail.position.set(x, 0.18, -90);
+      scene.add(rail);
+    });
+
+    // 滾動地面網格線條（營造高速前進感）
+    const gridLines = [];
+    const gridLineMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+    for (let z = 10; z > -180; z -= 8) {
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 0.12), gridLineMat);
+      gl.rotation.x = -Math.PI / 2;
+      gl.position.set(0, 0.015, z);
+      scene.add(gl);
+      gridLines.push(gl);
+    }
+
+    // 兩側賽博背景建築群
+    const sideBuildings = [];
+    const bColors = [0x0f172a, 0x111c38, 0x0b132b];
+    for (let i = 0; i < 36; i++) {
+      const isLeft = i % 2 === 0;
+      const h = 6 + Math.random() * 18;
+      const w = 2.5 + Math.random() * 2.5;
+      const bGeo = new THREE.BoxGeometry(w, h, 3.5);
+      const bMat = new THREE.MeshStandardMaterial({
+        color: bColors[i % bColors.length],
+        emissive: isLeft ? 0x082f49 : 0x3b0764,
+        emissiveIntensity: 0.45
+      });
+      const mesh = new THREE.Mesh(bGeo, bMat);
+      mesh.position.set(
+        isLeft ? -(8.5 + Math.random() * 6) : (8.5 + Math.random() * 6),
+        h / 2,
+        -i * 5.2
+      );
+      scene.add(mesh);
+      sideBuildings.push(mesh);
+    }
+
+    // =========================================================================
+    // 3. 玩家賽博飛梭車模型
+    // =========================================================================
+    const playerGroup = new THREE.Group();
+
+    const bodyGeo = new THREE.BoxGeometry(1.5, 0.55, 2.8);
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.5,
+      metalness: 0.8,
+      roughness: 0.2
+    });
+    const carBody = new THREE.Mesh(bodyGeo, bodyMat);
+    carBody.position.y = 0.45;
+    playerGroup.add(carBody);
+
+    // 駕駛艙罩
+    const cabinGeo = new THREE.BoxGeometry(1.05, 0.42, 1.3);
+    const cabinMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 0.6
+    });
+    const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+    cabin.position.set(0, 0.82, -0.15);
+    playerGroup.add(cabin);
+
+    // 雙尾燈噴射光條
+    const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+    [-0.48, 0.48].forEach(tx => {
+      const thruster = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.12), thrusterMat);
+      thruster.position.set(tx, 0.45, 1.42);
+      playerGroup.add(thruster);
+    });
+
+    scene.add(playerGroup);
+
+    // =========================================================================
+    // 4. 遊戲狀態、障礙物池與 AI 自動駕駛代理演算法
+    // =========================================================================
+    let isPlaying = false;
+    let aiEnabled = false;
+    let currentLane = 1; // 0:左, 1:中, 2:右
+    let score = 0;
+    let energyCount = 0;
+    let gameSpeed = 0.68;
+    let spawnTimer = 0;
+
+    const obstacles = []; // { mesh, lane, type: 'block' | 'orb', active }
+
+    const blockGeo = new THREE.BoxGeometry(2.1, 1.35, 1.6);
+    const blockMat = new THREE.MeshStandardMaterial({
+      color: 0xe11d48,
+      emissive: 0xbe123c,
+      emissiveIntensity: 0.75
+    });
+
+    const orbGeo = new THREE.OctahedronGeometry(0.65, 0);
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 0.85
+    });
+
+    function spawnRow() {
+      // 隨機決定 1~2 個障礙物，確保至少留一條安全車道
+      const lanesOrder = [0, 1, 2].sort(() => Math.random() - 0.5);
+      const blockCount = Math.random() < 0.58 ? 2 : 1;
+
+      for (let i = 0; i < blockCount; i++) {
+        const lane = lanesOrder[i];
+        const mesh = new THREE.Mesh(blockGeo, blockMat);
+        mesh.position.set(LANES[lane], 0.7, -135);
+        scene.add(mesh);
+        obstacles.push({ mesh, lane, type: 'block', active: true });
+      }
+
+      // 剩餘安全車道有機會生成金色能量核心
+      if (Math.random() < 0.65) {
+        const safeLane = lanesOrder[blockCount];
+        const orb = new THREE.Mesh(orbGeo, orbMat);
+        orb.position.set(LANES[safeLane], 0.85, -135);
+        scene.add(orb);
+        obstacles.push({ mesh: orb, lane: safeLane, type: 'orb', active: true });
+      }
+    }
+
+    // AI 自動駕駛風險評估代理 (Lane Utility & Lookahead Evaluator)
+    const aiTelemetryEl = document.getElementById('aiTelemetry');
+    let aiCooldown = 0;
+
+    function runAIDriver() {
+      const laneScores = [0, 0, 0]; // 分數越高越安全且有獎勵
+
+      for (const obj of obstacles) {
+        if (!obj.active) continue;
+        const z = obj.mesh.position.z;
+        if (z > 2.2 || z < -75) continue;
+
+        const dist = Math.max(1, -z);
+        if (obj.type === 'block') {
+          // 距離越近扣分越重
+          laneScores[obj.lane] -= 1200 / dist;
+        } else if (obj.type === 'orb') {
+          // 能量核心加分吸引 AI 收集
+          laneScores[obj.lane] += 260 / dist;
+        }
+      }
+
+      // 偏好維持原車道（避免無意義左右晃動）
+      laneScores[currentLane] += 8;
+
+      aiTelemetryEl.innerHTML =
+        `決策狀態: AI 代理接管中<br>` +
+        `車道評分: [ ${laneScores.map(v => v.toFixed(0)).join(' | ')} ]`;
+
+      if (aiCooldown > 0) {
+        aiCooldown--;
+        return;
+      }
+
+      // 選出最高分車道並逐步切換
+      let bestLane = currentLane;
+      for (let i = 0; i < 3; i++) {
+        if (laneScores[i] > laneScores[bestLane] + 4) {
+          bestLane = i;
+        }
+      }
+
+      if (bestLane < currentLane) {
+        currentLane--;
+        aiCooldown = 6;
+      } else if (bestLane > currentLane) {
+        currentLane++;
+        aiCooldown = 6;
+      }
+    }
+
+    // =========================================================================
+    // 5. 控制輸入與介面互動
+    // =========================================================================
+    function moveLeft() {
+      if (!isPlaying) return;
+      if (currentLane > 0) currentLane--;
+    }
+    function moveRight() {
+      if (!isPlaying) return;
+      if (currentLane < 2) currentLane++;
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+    });
+    document.getElementById('btnLeft').addEventListener('click', moveLeft);
+    document.getElementById('btnRight').addEventListener('click', moveRight);
+
+    const aiToggleBtn = document.getElementById('aiToggleBtn');
+    const aiBtnText = document.getElementById('aiBtnText');
+    aiToggleBtn.addEventListener('click', () => {
+      aiEnabled = !aiEnabled;
+      aiToggleBtn.classList.toggle('active', aiEnabled);
+      aiBtnText.textContent = aiEnabled ? 'AI 自動駕駛：開啟' : 'AI 自動駕駛：關閉';
+      if (!aiEnabled) {
+        aiTelemetryEl.innerHTML = '決策狀態: 手動駕駛中<br>車道風險評估: [ 0.0 | 0.0 | 0.0 ]';
+      }
+    });
+
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const startBtn = document.getElementById('startBtn');
+    const scoreVal = document.getElementById('scoreVal');
+    const speedVal = document.getElementById('speedVal');
+
+    function startGame() {
+      for (const obj of obstacles) scene.remove(obj.mesh);
+      obstacles.length = 0;
+
+      currentLane = 1;
+      playerGroup.position.set(0, 0, 0);
+      score = 0;
+      energyCount = 0;
+      gameSpeed = 0.68;
+      spawnTimer = 0;
+      isPlaying = true;
+      overlay.classList.add('hidden');
+    }
+
+    function gameOver() {
+      isPlaying = false;
+      overlayTitle.textContent = 'SYSTEM CRASH // 任務結束';
+      overlayDesc.textContent = `本次行駛積分：${Math.floor(score)} 分（收集能源核心：${energyCount} 顆）。你可以點擊下方按鈕再次挑戰，或開啟右上角「AI 自動駕駛」觀察演算法表現！`;
+      startBtn.textContent = '重新啟動引擎';
+      overlay.classList.remove('hidden');
+    }
+
+    startBtn.addEventListener('click', startGame);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 6. 主渲染與物理更新迴圈
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const moveStep = isPlaying ? gameSpeed : 0.25;
+
+      // 地面網格與建築群循環捲動
+      for (const gl of gridLines) {
+        gl.position.z += moveStep;
+        if (gl.position.z > 12) gl.position.z -= 184;
+      }
+      for (const b of sideBuildings) {
+        b.position.z += moveStep;
+        if (b.position.z > 15) b.position.z -= 187.2;
+      }
+
+      if (isPlaying) {
+        if (aiEnabled) runAIDriver();
+
+        // 平滑車道橫移與車身傾角
+        const targetX = LANES[currentLane];
+        const dx = targetX - playerGroup.position.x;
+        playerGroup.position.x += dx * 0.22;
+        playerGroup.rotation.z = -dx * 0.14;
+
+        // 難度隨里程漸進加速
+        score += gameSpeed * 1.8;
+        gameSpeed = Math.min(1.65, 0.68 + score * 0.00018);
+
+        spawnTimer += gameSpeed;
+        if (spawnTimer >= 24) {
+          spawnRow();
+          spawnTimer = 0;
+        }
+
+        // 更新障礙物與碰撞判定
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obj = obstacles[i];
+          obj.mesh.position.z += gameSpeed;
+          if (obj.type === 'orb') obj.mesh.rotation.y += 0.06;
+
+          // Z 軸與 X 軸 AABB 精準碰撞箱檢查
+          if (obj.active && Math.abs(obj.mesh.position.z - 0) < 1.55) {
+            if (Math.abs(obj.mesh.position.x - playerGroup.position.x) < 1.25) {
+              obj.active = false;
+              scene.remove(obj.mesh);
+              if (obj.type === 'block') {
+                gameOver();
+                break;
+              } else {
+                energyCount++;
+                score += 150;
+              }
+            }
+          }
+
+          if (obj.mesh.position.z > 14) {
+            scene.remove(obj.mesh);
+            obstacles.splice(i, 1);
+          }
+        }
+
+        scoreVal.textContent = Math.floor(score);
+        speedVal.textContent = `速度: ${(gameSpeed / 0.68).toFixed(1)}x | 能源核心: ${energyCount}`;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
